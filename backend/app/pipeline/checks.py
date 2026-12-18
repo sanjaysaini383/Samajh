@@ -72,7 +72,7 @@ def check_script(name: str, rung_text: str) -> list[str]:
 
 def check_paragraph(source: str, source_masked: str, spans: list[MaskSpan], r1_masked: str, r2_masked: str, glossary: Glossary) -> list[str]:
     """All checks for one paragraph. Returns the list of failures; empty means the paragraph passed."""
-    terms = glossary.terms_in(source)
+    terms = glossary.terms_in(source_masked)  # a term inside a masked equation is restored verbatim, so it is not required in the prose
     failures: list[str] = []
     for name, rung_masked, bounds in (("r1", r1_masked, R1_BOUNDS), ("r2", r2_masked, R2_BOUNDS)):
         rung_failures = check_rung(name, rung_masked, source_masked, spans, terms)

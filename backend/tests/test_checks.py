@@ -33,6 +33,17 @@ def test_good_paragraph_passes(glossary):
     assert run(glossary) == []
 
 
+def test_term_only_inside_an_equation_is_not_required_in_prose(glossary):
+    """'displacement' occurs only inside `velocity = displacement / time`, which is masked and restored
+    verbatim, so neither rung has to repeat it (this failed every motion paragraph before the fix)."""
+    source = "Velocity is the speed of an object in a given direction: velocity = displacement / time. Two cars can differ."
+    masked, spans = mask(source)
+    assert "displacement" not in masked
+    r1 = "वेग (velocity) किसी वस्तु की एक दिशा में चाल है: [[K1]]. दो cars अलग हो सकती हैं।"
+    r2 = "Velocity is speed in one direction: [[K1]]. Two cars can differ."
+    assert check_paragraph(source, masked, spans, r1, r2, glossary) == []
+
+
 def test_reference_pack_passes_every_check(glossary):
     pack = LessonPack.model_validate(json.loads((SAMPLE_DIR / "lesson_pack_chemical_reactions_hi.json").read_text(encoding="utf-8")))
     for p in pack.paragraphs():
