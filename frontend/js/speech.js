@@ -28,6 +28,36 @@ function splitSentences(text) {
     .filter(Boolean);
 }
 
+const DEVANAGARI = /[\u0900-\u097F]/;
+const LATIN = /[A-Za-z]/;
+
+/* Rung 1 mixes Hindi prose with English terms. A Hindi voice mangles the English and an English voice
+   mangles the Hindi, so each sentence is cut into runs by script and every run gets the matching
+   voice. Punctuation, digits and symbols stay with the run they follow. Runs shorter than three
+   letters (an "a", a unit) are folded into their neighbour so the voice does not flicker. */
+export function splitByScript(sentence, primaryLang = 'hi-IN') {
+  const primary = primaryLang.startsWith('hi') ? 'hi-IN' : 'en-IN';
+  const other = primary === 'hi-IN' ? 'en-IN' : 'hi-IN';
+  const runs = [];
+  let current = null;
+  for (const ch of sentence) {
+    const lang = DEVANAGARI.test(ch) ? 'hi-IN' : LATIN.test(ch) ? 'en-IN' : null;
+    if (current && (lang === null || lang === current.lang)) { current.text += ch; continue; }
+    if (current && lang !== current.lang) { current = { lang, text: ch }; runs.push(current); continue; }
+    current = { lang: lang || primary, text: ch };
+    runs.push(current);
+  }
+  const letters = (r) => (r.text.match(r.lang === 'hi-IN' ? /[\u0900-\u097F]/g : /[A-Za-z]/g) || []).length;
+  const merged = [];
+  for (const r of runs) {
+    const last = merged[merged.length - 1];
+    if (last && (last.lang === r.lang || letters(r) < 3)) { last.text += r.text; continue; }
+    if (last && letters(last) < 3) { last.text += r.text; last.lang = r.lang; continue; }
+    merged.push({ ...r });
+  }
+  return merged.filter((r) => r.text.trim()).map((r) => ({ lang: [primary, other].includes(r.lang) ? r.lang : primary, text: r.text.trim() }));
+}
+
 let queue = [];
 let active = false;
 
@@ -42,16 +72,18 @@ export const tts = {
   speak(text, lang = 'hi-IN', { onEnd, onStart, rate = 0.95 } = {}) {
     if (!synth) { onEnd && onEnd(); return; }
     this.stop();
-    queue = splitSentences(text);
+    queue = splitSentences(text).flatMap((sentence) => splitByScript(sentence, lang));
     if (!queue.length) { onEnd && onEnd(); return; }
     active = true;
-    const voice = pickVoice(lang);
+    const voices = { 'hi-IN': pickVoice('hi-IN'), 'en-IN': pickVoice('en-IN') || pickVoice('en') };
+    const voice = voices[lang.startsWith('hi') ? 'hi-IN' : 'en-IN'];
     onStart && onStart({ voice: voice ? voice.name : null });
     const next = () => {
       if (!active || !queue.length) { active = false; onEnd && onEnd(); return; }
-      const u = new SpeechSynthesisUtterance(queue.shift());
-      u.lang = lang;
-      if (voice) u.voice = voice;
+      const run = queue.shift();
+      const u = new SpeechSynthesisUtterance(run.text);
+      u.lang = run.lang;
+      if (voices[run.lang]) u.voice = voices[run.lang];
       u.rate = rate;
       u.onend = next;
       u.onerror = (e) => { if (e.error === 'interrupted' || e.error === 'canceled') { active = false; onEnd && onEnd(); } else next(); };
