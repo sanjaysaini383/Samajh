@@ -70,6 +70,63 @@ def test_create_lesson_from_sample_and_ask(client):
     assert client.delete(f"/api/lessons/{sample['id']}").status_code == 400
 
 
+def _event(i, **kw):
+    base = {"id": f"e{i}", "phase": "check", "concept": "state symbols", "item_id": "I5", "paragraph_id": "P6", "lang": "en", "correct": False, "ms": 8000, "rung_before": 1, "rung_after": 1, "diagnosis": "", "ts": "2026-12-28T10:00:00Z"}
+    base.update(kw)
+    return base
+
+
+def test_events_report_and_csv(client):
+    lesson = next(l for l in client.get("/api/lessons").json() if l["is_sample"])["id"]
+    batch = [
+        _event(1),  # English wrong
+        _event(2, lang="hi", correct=True, diagnosis="language"),  # Hindi twin right: language gap
+        _event(3, item_id="I5s", correct=True, rung_after=2),  # sibling right, rung climbs
+        _event(4, concept="precipitation", item_id="I7", paragraph_id="P10"),
+        _event(5, concept="precipitation", item_id="I7", paragraph_id="P10", lang="hi", diagnosis="concept"),
+    ]
+    r = client.post(f"/api/lessons/{lesson}/events", json={"participant": "P07", "events": batch})
+    assert r.status_code == 201 and r.json() == {"stored": 5, "received": 5}
+    # A retried batch (lost response) is not double-counted.
+    r = client.post(f"/api/lessons/{lesson}/events", json={"participant": "P07", "events": batch[:2] + [_event(6, phase="placement", correct=True, paragraph_id="", rung_before=None, rung_after=None)]})
+    assert r.json() == {"stored": 1, "received": 3}
+
+    report = client.get(f"/api/lessons/{lesson}/report").json()
+    assert report["participants"] == 1 and report["events"] == 6
+    assert report["diagnoses"] == {"language": 1, "concept": 1}
+    assert report["by_lang"]["en"]["asked"] == 4 and report["by_lang"]["hi"]["correct"] == 1
+    assert report["rungs"] == {"1": 1, "2": 1, "3": 0}
+    assert report["concepts"]["state symbols"]["language"] == 1 and report["concepts"]["precipitation"]["concept"] == 1
+    assert client.get("/api/report").json()["events"] == 6
+
+    csv_text = client.get(f"/api/report.csv?lesson={lesson}").text
+    assert csv_text.startswith("event_id,lesson_id,participant") and csv_text.count("\n") == 7
+    assert "P07" in csv_text and "name" not in csv_text.split("\n")[0]
+
+    assert client.post(f"/api/lessons/{lesson}/events", json={"participant": "P07", "events": []}).status_code == 400
+    assert client.post("/api/lessons/nope/events", json={"participant": "P07", "events": batch[:1]}).status_code == 404
+
+
+def test_reviews_and_glossary(client):
+    lesson = next(l for l in client.get("/api/lessons").json() if l["is_sample"])["id"]
+    r = client.post(f"/api/lessons/{lesson}/reviews", json={"paragraph_id": "P3", "rung": 1, "reviewer": "T1", "verdict": "minor", "correction": "wording"})
+    assert r.status_code == 201 and r.json()["counts"] == {"ok": 0, "minor": 1, "wrong": 0, "reviewed": 1}
+    client.post(f"/api/lessons/{lesson}/reviews", json={"paragraph_id": "P3", "rung": 1, "reviewer": "T1", "verdict": "ok"})
+    client.post(f"/api/lessons/{lesson}/reviews", json={"paragraph_id": "P4", "rung": 2, "reviewer": "T1", "verdict": "wrong", "correction": "lost negation"})
+    listed = client.get(f"/api/lessons/{lesson}/reviews").json()
+    assert len(listed["reviews"]) == 3
+    assert listed["counts"] == {"ok": 1, "minor": 0, "wrong": 1, "reviewed": 2}, "the latest verdict per paragraph and rung counts"
+    assert client.get(f"/api/lessons/{lesson}/report").json()["reviews"]["reviewed"] == 2
+    assert client.post(f"/api/lessons/{lesson}/reviews", json={"paragraph_id": "P99", "rung": 1, "verdict": "ok"}).status_code == 400
+    assert client.post(f"/api/lessons/{lesson}/reviews", json={"paragraph_id": "P3", "rung": 3, "verdict": "ok"}).status_code == 400
+    assert client.post(f"/api/lessons/{lesson}/reviews", json={"paragraph_id": "P3", "rung": 1, "verdict": "great"}).status_code == 422
+
+    g = client.get("/api/glossary?lang=hi").json()
+    assert g["language"] == "hi" and len(g["terms"]) >= 120
+    assert any(t["en"] == "limiting reagent" and t["status"] == "curated" for t in g["terms"])
+    assert client.get("/api/glossary?lang=kn").status_code == 404
+
+
 def test_validation_errors(client):
     assert client.post("/api/lessons", json={"text": "too short", "language": "hi"}).status_code == 400
     assert client.post("/api/lessons", json={"sample_id": "motion", "language": "xx"}).status_code == 400

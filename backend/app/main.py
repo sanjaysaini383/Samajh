@@ -13,7 +13,7 @@ from pathlib import Path
 
 from fastapi import FastAPI, File, Form, HTTPException, Request, UploadFile
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.responses import JSONResponse, StreamingResponse
+from fastapi.responses import JSONResponse, Response, StreamingResponse
 from fastapi.staticfiles import StaticFiles
 
 from .config import FRONTEND_DIR, LANGUAGES, SAMPLE_DIR, Settings, get_settings
@@ -21,7 +21,7 @@ from .glossary import Glossary
 from .llm import LLMError, LLMRefusal, UsageCounter, make_provider
 from .pipeline.extract import clean_text, extract_text, guess_title
 from .pipeline.runner import run_pipeline
-from .schemas import AskRequest, CreateLessonRequest, LessonPack
+from .schemas import AskRequest, CreateLessonRequest, LessonPack, ReviewRequest, SubmitEventsRequest
 from .storage import Store, load_lesson_json, new_lesson_id, now_iso
 from .tutor import answer_stream
 
@@ -146,6 +146,13 @@ def create_app(settings: Settings | None = None, store: Store | None = None) -> 
     async def samples():
         return list_samples()
 
+    @app.get("/api/glossary")
+    async def glossary(lang: str = "hi"):
+        if lang not in app.state.glossaries:
+            raise HTTPException(404, f"No glossary for '{lang}'")
+        g = app.state.glossaries[lang]
+        return {"language": lang, "terms": [{"en": t.en, "hi": t.hi, "status": t.status, "source": t.source} for t in g.terms]}
+
     # --------------------------------------------------------------- lessons
     @app.post("/api/lessons", status_code=202)
     async def create_lesson(req: CreateLessonRequest):
@@ -223,15 +230,60 @@ def create_app(settings: Settings | None = None, store: Store | None = None) -> 
             raise HTTPException(409, "Lesson is not ready yet")
         usage = UsageCounter()
 
+        weak = await store.weak_concepts(pack.id, req.participant)
+
         async def event_stream():
             try:
-                async for chunk in answer_stream(pack, req, store, app.state.provider, settings, usage_out=usage):
+                async for chunk in answer_stream(pack, req, store, app.state.provider, settings, usage_out=usage, weak_concepts=weak):
                     yield f"data: {json.dumps({'delta': chunk}, ensure_ascii=False)}\n\n"
                 yield f"data: {json.dumps({'done': True, 'usage': usage.__dict__}, ensure_ascii=False)}\n\n"
             except LLMError as exc:
                 yield f"data: {json.dumps({'error': str(exc)}, ensure_ascii=False)}\n\n"
 
         return StreamingResponse(event_stream(), media_type="text/event-stream", headers={"Cache-Control": "no-cache", "X-Accel-Buffering": "no"})
+
+    # ------------------------------------------------------- learner events
+    @app.post("/api/lessons/{lesson_id}/events", status_code=201)
+    async def submit_events(lesson_id: str, req: SubmitEventsRequest):
+        if await store.get_lesson(lesson_id) is None:
+            raise HTTPException(404, "Lesson not found")
+        if not req.events:
+            raise HTTPException(400, "No events")
+        stored = await store.add_events(lesson_id, req)
+        return {"stored": stored, "received": len(req.events)}
+
+    @app.get("/api/lessons/{lesson_id}/report")
+    async def lesson_report(lesson_id: str):
+        if await store.get_lesson(lesson_id) is None:
+            raise HTTPException(404, "Lesson not found")
+        return await store.report(lesson_id)
+
+    @app.get("/api/report")
+    async def global_report():
+        return await store.report(None)
+
+    @app.get("/api/report.csv")
+    async def report_csv(lesson: str = ""):
+        return Response(content=await store.events_csv(lesson or None), media_type="text/csv", headers={"Content-Disposition": "attachment; filename=samajh_events.csv"})
+
+    # ------------------------------------------------------- teacher reviews
+    @app.post("/api/lessons/{lesson_id}/reviews", status_code=201)
+    async def add_review(lesson_id: str, req: ReviewRequest):
+        pack = await store.get_lesson(lesson_id)
+        if pack is None:
+            raise HTTPException(404, "Lesson not found")
+        if pack.paragraph(req.paragraph_id) is None:
+            raise HTTPException(400, f"No paragraph {req.paragraph_id} in this lesson")
+        if req.rung not in (1, 2):
+            raise HTTPException(400, "Only rungs 1 and 2 are generated text")
+        review_id = await store.add_review(lesson_id, req)
+        return {"id": review_id, "counts": await store.review_counts(lesson_id)}
+
+    @app.get("/api/lessons/{lesson_id}/reviews")
+    async def list_reviews(lesson_id: str):
+        if await store.get_lesson(lesson_id) is None:
+            raise HTTPException(404, "Lesson not found")
+        return {"reviews": await store.list_reviews(lesson_id), "counts": await store.review_counts(lesson_id)}
 
     @app.exception_handler(LLMError)
     async def llm_error_handler(_: Request, exc: LLMError):

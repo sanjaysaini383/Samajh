@@ -256,3 +256,35 @@ class AskRequest(BaseModel):
     history: list[ChatTurn] = []
     paragraph_id: str = Field(default="", description="Paragraph the learner is asking about, e.g. P4")
     rung: int = Field(default=1, description="Rung the learner is reading at: 1, 2 or 3")
+    participant: str = Field(default="", description="Anonymous code, used only to look up recent concept misses")
+
+
+class LearnerEvent(BaseModel):
+    """One answer in the check loop. Written on the device first, synced in batches."""
+
+    id: str = Field(description="Client-generated id; the same event sent twice is stored once")
+    phase: str = Field(default="check", description="placement | check | pilot")
+    concept: str = ""
+    item_id: str = ""
+    paragraph_id: str = ""
+    lang: str = Field(default="en", description="en | hi")
+    correct: bool
+    ms: int = 0
+    rung_before: int | None = None
+    rung_after: int | None = None
+    diagnosis: str = Field(default="", description="'' | language | concept")
+    arm: str = Field(default="", description="pilot only: samajh | english")
+    ts: str = ""
+
+
+class SubmitEventsRequest(BaseModel):
+    participant: str = Field(default="", description="Anonymous pilot code handed out on paper, never a name")
+    events: list[LearnerEvent]
+
+
+class ReviewRequest(BaseModel):
+    paragraph_id: str
+    rung: int = 1
+    reviewer: str = Field(default="", description="Reviewer initials or code")
+    verdict: Literal["ok", "minor", "wrong"]
+    correction: str = ""
