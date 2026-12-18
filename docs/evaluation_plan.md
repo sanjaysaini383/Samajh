@@ -15,7 +15,10 @@ The items are written by a subject teacher from the original English text, not g
 | Outcome | Instrument | Analysis |
 |---|---|---|
 | Reading time per section, by arm | pilot runner timer (`pilot_reading` events) | paired difference, same method |
-| Language versus concept diagnoses | check loop events (`diagnosis` field) | counts per concept and per participant; descriptive |
+| Language versus concept diagnoses | check loop events (`diagnosis` field) | counts per concept and per participant; descriptive. "I don't know" in both languages is recorded as `unknown` and reported separately, not as a concept gap |
+| English words that blocked a student | `blocker` events (`detail` = the word tapped on a language-gap card) | top words by count; descriptive; feeds the glossary and the glosses |
+| Items flagged by the answerability check | pack `stats.items_flagged` | share of generated items kept out of the check; descriptive |
+| Retests survived | learner state `concepts[c].retests` and later check events on a cleared concept | share of cleared concepts cleared again after about a day; descriptive |
 | Rung reached per paragraph | `rung_after` on the latest event per paragraph | distribution; descriptive |
 | Placement scores | `placement` events | distribution; descriptive |
 | Correction rate of generated text | teacher review verdicts (`reviews` table) | share of paragraphs marked ok / minor / wrong, latest verdict per paragraph and rung |
@@ -47,7 +50,7 @@ Counterbalancing: half the participants get Samajh first, half English first; se
 
 - Primary: paired difference in accuracy, mean, 95% CI, paired t-test. Also reported split by placement score, because the thesis predicts the largest difference for low placement scores.
 - Secondary: reading time, same method.
-- Descriptive: diagnosis counts by concept; rung reached; teacher review counts; check pass rate; cost and time.
+- Descriptive: diagnosis counts by concept, with unknown answers and blocker words; rung reached; teacher review counts; check pass rate and items flagged; cost and time. `scripts/eval_pipeline.py` writes the pipeline numbers to `results/`; `scripts/pilot_report.py` prints the learning numbers.
 - Export: `GET /api/report.csv`; the raw table is kept with the results, participant codes only.
 
 ## 7. Threats to validity

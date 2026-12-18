@@ -44,7 +44,7 @@ There is no table with a name, an email, a phone number or a device identifier.
 
 ## 2. Pipeline
 
-`backend/app/pipeline/runner.py` runs four stages and saves the pack after each so the app can show sections as they finish.
+`backend/app/pipeline/runner.py` runs five stages and saves the pack after each so the app can show sections as they finish.
 
 | Stage | Code | Model | What it guarantees |
 |---|---|---|---|
@@ -54,6 +54,9 @@ There is no table with a name, an email, a phone number or a device identifier.
 | check | `checks.py`, `check_paragraph` | none | see section 3; one retry per section with the failures named; the better attempt per paragraph is kept |
 | review | `runner.review_section`, prompts `review_*` | Haiku 5.5 at low effort, `ReviewOutput` | flags of kind `unsupported` or `missing` attached to the paragraph; a failure here is recorded on the section and does not fail the chapter |
 | items | `runner.items_section`, `items.py` | Opus 5.5, `ItemsOutput` | per section: concept, English item, Hindi twin with the same options and key, sibling item, `depends_on`; hard failures (option count, duplicate options, key out of range) reject the item; soft problems (paragraph outside the section, prerequisite not earlier) are repaired and noted in `problems` |
+| answerability | `runner.answerability_section`, prompts `answerability_*` | Haiku 5.5 at low effort, `AnswerabilityOutput` | a second model answers every item from its paragraphs only; an item it cannot answer, or answers differently from the key, gets `answerability = "flagged"` with the reason in `problems`; the client keeps flagged items out of placement and the check; a failure here marks the section's items `skipped` |
+
+A teacher's correction (`POST /api/lessons/{id}/reviews` with `apply: true`) replaces `r1` or `r2`, is masked and run through `check_paragraph`, and is stored as a `TeacherMark` on the paragraph with any check failures; `compute_stats` no longer counts a paragraph as `needs_review` once rung 1 has a teacher mark. A proposed term approved through `POST /api/glossary/approve` is appended to `hi.approved.csv` (the curated file is never written) and matching terms in the lesson become official.
 
 The masked text is what the model sees; checks run on the masked model output; unmasking happens last. A term that appears only inside a masked span is restored with it and is not demanded in the prose.
 
@@ -86,26 +89,33 @@ Failures are human-readable (`r1: token [[K1]] appears 0 times, expected exactly
 
 ```
 placement (5 EN items)  0-2 -> R1, 3 -> R2, 4-5 -> R3   (skippable; per-paragraph override later)
-check, per concept:
+check, per concept (open concepts first, then cleared concepts due for a retest after ~20 h):
   EN item   right -> rung + 1 (cap 3)             event lang=en
-            wrong -> HI twin                      event lang=en
-  HI twin   right -> language gap -> glossed stems -> sibling EN item   event lang=hi, diagnosis=language
+            wrong or "I don't know" -> HI twin    event lang=en (unknown=true for "I don't know")
+  HI twin   right -> language gap -> tappable EN stem + HI stem -> sibling EN item
+                                                   event lang=hi, diagnosis=language; each tapped word: phase=blocker, detail=word
             wrong -> concept gap  -> R1 of paragraph + prerequisite -> same item again
                                                    event lang=hi, diagnosis=concept, rung -> 1
+            "I don't know" -> same screens as a concept gap, but diagnosis=unknown (not counted as a concept gap)
   sibling   right -> rung + 1; wrong -> stay
-  re-ask    right -> concept cleared, rung stays 1 for this reading; wrong -> stays open
+  re-ask    right -> concept cleared (cleared_at recorded), rung stays 1 for this reading; wrong -> stays open
 ```
+
+Items with `answerability === "flagged"` are filtered out before any of this (`usableItems`).
 
 ## 7. Web app
 
-Vanilla JavaScript modules, hash routes, DOM built with a small `el()` helper, no innerHTML from model text. Tabs: Read, Check, Progress, Terms, Ask, Review; hidden routes `place` and `pilot`. The service worker caches the shell (stale-while-revalidate); API calls are network only. Ready packs are saved to IndexedDB on first load so the chapter, the check and the progress map work offline; the tutor and syncing need a connection. Accessibility: 40 px targets, text size, high contrast and wide spacing toggles, `lang` attributes per rung for screen readers and on-device text-to-speech, `aria-live` feedback.
+Vanilla JavaScript modules, hash routes, DOM built with a small `el()` helper, no innerHTML from model text. Tabs: Read, Check, Progress, Terms, Ask, Review; hidden routes `place` and `pilot`. The service worker caches the shell (stale-while-revalidate); API calls are network only. Ready packs are saved to IndexedDB on first load so the chapter, the check and the progress map work offline; the tutor and syncing need a connection.
+
+`pack.js` writes a ready pack as one JSON file (`samajh-pack/1`, usage counters dropped) and shares it through the Web Share API where the browser supports files, otherwise downloads it. The home page imports such a file into IndexedDB and lists it as "on this device"; the lesson list merges server lessons with device-only packs. Events for a lesson the server returns 404 for are marked `local` and kept, not deleted. `api.js` adds the `X-Samajh-Token` header from the saved preference to every call. `speech.js` cuts each sentence into Devanagari and Latin runs and speaks each run with the matching voice. Accessibility: 40 px targets, text size, high contrast and wide spacing toggles, `lang` attributes per rung for screen readers and on-device text-to-speech, `aria-live` feedback.
 
 ## 8. Tests
 
 - `backend/tests`: masking round trips on 36 spans from both sample chapters, glossary loading and matching, segmentation, every named check failure, retry and needs_review paths with a provider that drops a token, item validation and repair, the full mock pipeline, the API including events idempotency, reports, reviews and glossary.
-- `frontend/tests`: the learner loop transitions and the span highlighter (`node --test`).
+- `backend/tests` also cover: teacher corrections replacing a rung and being checked, term approval into the approved file, the answerability stage with a second reader that disagrees, unknown answers and blocker words in the report, the token gate and the daily cap.
+- `frontend/tests`: the learner loop transitions including "I don't know", retest ordering, pack file round trip and refusal, speech runs by script, and the span highlighter (`node --test`).
 - `scripts/screenshot.mjs`: headless Chrome with console capture, used as the UI smoke test.
 
 ## 9. Deployment shape
 
-One process serves the API and the static app. Chapters are generated once and read many times, so a school can run the server on a laptop, generate its syllabus, and serve the packs on the LAN; the packs are plain JSON and could be served statically. Scaling the generation side is a queue in front of the same pipeline; nothing in the pack format depends on the server.
+One process serves the API and the static app. Chapters are generated once and read many times, so a school can run the server on a laptop, generate its syllabus, and serve the packs on the LAN; the packs are plain JSON and can also travel as files to phones that never reach the server. A server exposed beyond the LAN should set `SAMAJH_API_TOKEN` and `SAMAJH_DAILY_BUDGET_INR`; the gate is a header check and a per-day spend row, nothing more. Scaling the generation side is a queue in front of the same pipeline; nothing in the pack format depends on the server.

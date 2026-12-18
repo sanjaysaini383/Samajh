@@ -12,7 +12,7 @@ Samajh helps a student understand what they used to need translated. The product
 
 ## Status, honestly
 
-- Working end to end against a **mock provider** (no network): pipeline, checks, items, reader, check loop, placement, progress map, tutor, teacher review, pilot runner, events, reports.
+- Working end to end against a **mock provider** (no network): pipeline, checks, items with an answerability pass, reader, check loop with "I don't know" and retests, placement, progress map, tutor, teacher review with corrections applied to the pack and term approval into the glossary, pilot runner, pack files for devices with no server, events, reports, a token and a daily spend cap for shared servers.
 - The bundled chapter *Chemical Reactions and Equations* is **hand-authored**: its Hindi rungs, items and terms were written by us and pass the same deterministic checks the pipeline applies to model output. It is labelled "reference" in the app.
 - **Real generation with Claude has not been run yet** on this machine; it needs credentials (below). Numbers for cost and wall time are therefore estimates from list prices, not measurements.
 - **The pilot has not been run.** The protocol and the pre-registered primary outcome are in [docs/evaluation_plan.md](docs/evaluation_plan.md). No learning results are claimed anywhere in this repository.
@@ -34,19 +34,23 @@ A student who finished Class 10 in a Hindi-medium school and is now in a Class 1
 
 **Flags, not a score.** A second, cheaper model reads each R1 against the source and flags sentences the source does not support, or points it leaves out. The flags are shown under the paragraph.
 
-**Bilingual check items.** Per concept: an English item, its Hindi twin (same options, same key), a sibling English item, and the paragraph the concept depends on.
+**Bilingual check items, checked for answerability.** Per concept: an English item, its Hindi twin (same options, same key), a sibling English item, and the paragraph the concept depends on. A second model then answers every item from its paragraphs alone; an item it cannot answer, or answers differently from the key, is flagged, kept out of placement and the check, and listed for the teacher.
 
 **The check loop.** English right: the paragraph climbs a rung. English wrong: the Hindi twin. Hindi right: language gap, the two stems side by side with the terms, then the sibling item. Hindi wrong: concept gap, R1 of the paragraph and of its prerequisite, then the same item again.
+
+**"I don't know" is not a guess.** Every item has an "I don't know" button. In Hindi too, it is recorded as *not sure* and shown rung 1, but it is not counted as a concept gap. On the language-gap card the student taps the English words that blocked them; each tap is an event, so the pilot can list which English words stand between students and a concept they already have.
+
+**Retests.** A cleared concept comes back after about a day. Clearing it again is the evidence that it stayed; the check asks open concepts and due retests first.
 
 **Placement and progress.** Five English items set the starting rung (0 to 2 right: rung 1; 3: rung 2; 4 or 5: rung 3). The progress map shows every paragraph's rung and the gaps found on it, with a manual override the loop then respects.
 
 **Ask about this paragraph.** A tutor that answers only from the chapter, at the learner's rung, citing `[P4]`; it knows which concepts the learner recently missed.
 
-**Teacher review.** Every generated rung can be marked ok, minor or wrong with a correction; the latest verdict per paragraph is the correction rate we will report.
+**Teacher review that changes the pack.** Every generated rung can be marked ok, minor or wrong with a correction. A correction can be applied: it replaces the rung in the pack, runs through the same deterministic checks, and clears the *needs review* marker. A term the model proposed can be approved into the glossary from the Terms tab; approved rows go to a separate file next to the curated one. The latest verdict per paragraph is the correction rate we will report.
 
 **Pilot runner.** Participant code, arm (Samajh or original English), section, timed reading, then teacher-written items pasted as text. Answers are events with the arm recorded; `scripts/pilot_report.py` does the paired analysis.
 
-**Offline on a phone.** No framework, no build step. The shell is cached by a service worker, ready chapters and learner state live in IndexedDB, answers queue on the device and sync when a connection returns.
+**Offline on a phone, and without a server at all.** No framework, no build step. The shell is cached by a service worker, ready chapters and learner state live in IndexedDB, answers queue on the device and sync when a connection returns. A ready chapter can be shared as one pack file (WhatsApp, Bluetooth, a USB stick) and imported on a device that has never seen the server; reading, the check and the progress map work there, and answers are kept on the device. Rung 1 is read aloud with a Hindi voice for the Hindi and an English voice for the English terms.
 
 ## Quick start
 
@@ -91,6 +95,8 @@ review   per section: unsupported / missing sentences in R1 -> flags        Clau
    │
 items    per section: EN item + HI twin + sibling + depends_on              Claude Opus 5.5
    │     validated: 4 distinct options, key in range, prerequisite earlier  deterministic
+answer   a second model answers each item from its paragraphs only;          Claude Haiku 5.5
+   │     unanswerable or a different answer -> item flagged, kept out of the check
    ▼
 Lesson Pack (JSON) -> SQLite -> API -> PWA (IndexedDB) -> learner
                                    └-> tutor (streamed, chapter-grounded, cites [Pn])
@@ -109,7 +115,12 @@ backend/.venv/Scripts/python scripts/pilot_report.py --db backend/data/samajh.db
 
 # chrF of generated R1 against a reference Hindi text, paragraph-aligned (needs sacrebleu)
 backend/.venv/Scripts/python scripts/eval_fidelity.py --lesson <id> --reference reference_hi.txt
+
+# Pipeline evaluation: run chapters through a server, write every number to results/pipeline_<time>.json
+backend/.venv/Scripts/python scripts/eval_pipeline.py --api http://localhost:8000 --samples chemical_reactions motion
 ```
+
+`results/` holds the evaluation files. No run against a real model is recorded there yet.
 
 ## Project layout
 
@@ -122,14 +133,15 @@ backend/app/
   glossary.py      the term file: load, match, prompt lines
   llm/             provider interface, Anthropic provider, deterministic mock
   pipeline/        extract, segment, mask, checks, items, runner
-  storage.py       SQLite: lessons as JSON, events and reviews as rows
+  storage.py       SQLite: lessons as JSON, events, reviews and daily spend as rows
   tutor.py         chapter-grounded context at a rung, streaming
-backend/glossary/        hi.csv (140 terms with sources) and its README
+backend/glossary/        hi.csv (140 terms with sources), hi.approved.csv once a teacher approves a term, README
 backend/sample_data/     two original sample chapters, the hand-authored reference pack
 backend/tests/           pytest, fully offline with the mock provider
-frontend/                PWA: js/ (app, session, reader, check, learner, placement, progress, pilot, ask, teacher, events, store, api, i18n, speech), css/, sw.js
-frontend/tests/          node --test: learner loop and span highlighting
-scripts/                 build_sample_pack.py, pilot_report.py, eval_fidelity.py, screenshot.mjs
+frontend/                PWA: js/ (app, session, reader, check, learner, placement, progress, pilot, pack, ask, teacher, events, store, api, i18n, speech), css/, sw.js
+frontend/tests/          node --test: learner loop, retests, pack files, speech runs, span highlighting
+scripts/                 build_sample_pack.py, pilot_report.py, eval_fidelity.py, eval_pipeline.py, screenshot.mjs
+results/                 pipeline evaluation files written by eval_pipeline.py (none from a real model yet)
 docs/                    architecture, evaluation plan, responsible AI, screenshots
 submissions/             Round 1 text and PDF, Round 2 blueprint and kit
 ```
@@ -146,7 +158,10 @@ submissions/             Round 1 text and PDF, Round 2 blueprint and kit
 | POST | `/api/lessons/{id}/ask` | tutor, Server-Sent Events `{delta}` then `{done, usage}` |
 | POST | `/api/lessons/{id}/events` | batch of learner events; idempotent by event id |
 | GET | `/api/lessons/{id}/report`, `/api/report`, `/api/report.csv` | accuracy per language, diagnoses, rungs, arms; CSV export |
-| POST / GET | `/api/lessons/{id}/reviews` | teacher verdicts per paragraph and rung; latest counted |
+| POST / GET | `/api/lessons/{id}/reviews` | teacher verdicts per paragraph and rung; with `apply: true` the correction replaces the rung and is checked |
+| POST | `/api/glossary/approve` | approve a proposed term into `hi.approved.csv`; the lesson's matching terms become official |
+
+With `SAMAJH_API_TOKEN` set, the four endpoints that spend money (`POST /api/lessons`, `/upload`, `/retry`, `/ask`) need the `X-Samajh-Token` header; reading, events and reviews never do. The web app sends the token saved under Settings on the home page.
 
 ## Configuration
 
@@ -162,20 +177,23 @@ submissions/             Round 1 text and PDF, Round 2 blueprint and kit
 | `SAMAJH_SKIP_REVIEW` | `false` | skip the second-model pass |
 | `SAMAJH_USD_TO_INR` | `85` | for the cost estimate shown per lesson |
 | `SAMAJH_DB_PATH` | `data/samajh.db` | SQLite file |
+| `SAMAJH_GLOSSARY_DIR` | `backend/glossary` | folder with `hi.csv`; teacher approvals are appended to `hi.approved.csv` there |
+| `SAMAJH_API_TOKEN` | empty | when set, generation endpoints need this value in `X-Samajh-Token` |
+| `SAMAJH_DAILY_BUDGET_INR` | `0` | when set, generation stops with 429 for the rest of the UTC day once the estimated spend reaches it |
 
-The app shows an estimated cost per chapter computed from token usage and list prices. We have not measured a real run yet. A chapter is generated once and served to every learner from the stored pack, so the per-learner cost is the serving cost.
+The app shows an estimated cost per chapter computed from token usage and list prices, and the day's total under Settings. We have not measured a real run yet. A chapter is generated once and served to every learner from the stored pack, so the per-learner cost is the serving cost.
 
 ## Tests
 
 ```bash
 cd backend && .venv/Scripts/python -m pytest -q        # backend: pipeline, checks, items, mask, glossary, API; no network
-npm test                                                # UI logic: learner loop, span highlighting
+npm test                                                # UI logic: learner loop, retests, pack files, speech runs, span highlighting
 node scripts/screenshot.mjs http://localhost:8000/ shot.png   # headless Chrome smoke test, prints console errors
 ```
 
 ## Responsible AI and privacy
 
-No learner identity is collected; the participant field is a code handed out on paper. Uploaded files are read once and not stored. Every rung links to its source paragraph, equations cannot be altered by the model, failed checks and second-model flags are shown rather than hidden, the tutor cites paragraphs and says when a question is outside the chapter, and a model refusal is reported as such. Details and limitations: [docs/responsible_ai.md](docs/responsible_ai.md).
+No learner identity is collected; the participant field is a code handed out on paper. Uploaded files are read once and not stored. Every rung links to its source paragraph, equations cannot be altered by the model, failed checks and second-model flags are shown rather than hidden, items a second reader cannot answer are kept out of the check, the tutor cites paragraphs and says when a question is outside the chapter, and a model refusal is reported as such. A shared server can require a token for generation and stops at a daily spend cap. Details and limitations: [docs/responsible_ai.md](docs/responsible_ai.md).
 
 ## Next
 

@@ -6,11 +6,12 @@ Shortlisted on 16 December. The prototype window is 17 December to 3 January; th
 
 Done and verified against the mock provider, in `https://github.com/sanjaysaini383/Samajh`:
 
-- Pipeline: segment, mask, adapt (R1 + R2), deterministic checks with one retry, second-model flags, bilingual items with sibling and prerequisite. Backend test suite passes offline.
+- Pipeline: segment, mask, adapt (R1 + R2), deterministic checks with one retry, second-model flags, bilingual items with sibling and prerequisite, an answerability pass that flags items a second reader cannot answer. Backend test suite passes offline.
 - Glossary file: 140 curated terms with NCERT Hindi-edition sources (`curated`, not yet `verified`).
-- Web app: reader with rung tabs and masked-span highlighting, check loop with language/concept diagnosis, placement, progress map with override, tutor, teacher review, pilot runner, offline cache and event sync. UI logic tests pass; every tab smoke-tested in headless Chrome.
+- Web app: reader with rung tabs and masked-span highlighting, check loop with language/concept diagnosis, "I don't know" and tappable blocker words, retests after a day, placement, progress map with override, tutor, teacher review with corrections applied to the pack and term approval, pilot runner, pack files that open on a device with no server, offline cache and event sync, speech with a voice per script. UI logic tests pass; every tab smoke-tested in headless Chrome.
 - Events, reports (per language, per diagnosis, per arm), CSV export, teacher verdict counts.
-- `scripts/pilot_report.py` for the paired analysis; `scripts/eval_fidelity.py` for chrF of R1 against a reference Hindi text.
+- `scripts/pilot_report.py` for the paired analysis; `scripts/eval_fidelity.py` for chrF of R1 against a reference Hindi text; `scripts/eval_pipeline.py` to record pipeline numbers per chapter into `results/`.
+- A token and a daily spend cap for a server that is exposed beyond one laptop.
 - Docs: README (with an honest status section), architecture, evaluation plan with the pre-registered primary outcome, responsible AI.
 
 Not done, and must not be claimed:
@@ -22,8 +23,8 @@ Not done, and must not be claimed:
 
 ## B. Checklist before upload
 
-- [ ] Run real generation on the two pilot chapters (NCERT Class 11 Chemistry ch. 1, Physics ch. 3) with credentials; keep the packs; note `usage` and `stage_seconds` from each pack for the deck.
-- [ ] Teacher review in the Review tab for every paragraph of both chapters; export the counts from `/api/lessons/{id}/reviews`.
+- [ ] Run real generation on the two pilot chapters (NCERT Class 11 Chemistry ch. 1, Physics ch. 3) with credentials through `scripts/eval_pipeline.py --files ... --keep`; the JSON under `results/` is the source for every pipeline number on the deck.
+- [ ] Teacher review in the Review tab for every paragraph of both chapters, applying corrections where the rung is wrong; export the counts from `/api/lessons/{id}/reviews`; approve or reject every unofficial term from the Terms tab.
 - [ ] Verify glossary rows used in those chapters against the Hindi editions; change status to `verified` where confirmed.
 - [ ] Pilot: participant codes on paper, counterbalanced arms, teacher-written items pasted into the pilot runner; export `/api/report.csv`; run `scripts/pilot_report.py --csv ...`; paste the output into the deck with the real n. If the pilot could not run, the slide says so.
 - [ ] Replace `docs/screenshots/*.png` with screenshots of a real generated chapter (`node scripts/screenshot.mjs`).
@@ -38,7 +39,7 @@ Not done, and must not be claimed:
 1. **Title.** Samajh (समझ). Team, Problem Statement 2.
 2. **The learner.** Hindi-medium Class 10, now Class 11 science in English. The limiting reagent example: right in Hindi, wrong in English. Why the NCERT Hindi edition does not solve it.
 3. **The thesis.** "Samajh helps a student understand what they used to need translated." Three rungs per paragraph. What Physics Wallah, Embibe and Project Udaan already do well (`competitive_landscape.md`), stated plainly.
-4. **The bilingual check.** Same item in English and Hindi; language gap versus concept gap; what the student sees next in each case. One diagram.
+4. **The bilingual check.** Same item in English and Hindi; language gap versus concept gap; "I don't know" counted as unsure, not as a gap; the blocker words a student taps; what the student sees next in each case. One diagram.
 5. **Demo frames.** Three screenshots: a paragraph at R1 with the equation identical to R3; the diagnosis screen; the progress map.
 6. **How it works.** Pipeline: extract, segment, mask, adapt, check, flag, items. Which steps are deterministic and which are model calls. Online versus offline split.
 7. **GenAI components.** Opus 5.5 for adaptation, items, tutor and OCR; Haiku 5.5 for flags; structured outputs; prompt caching; refusal handling. Why the glossary is injected rather than left to the model.
@@ -58,7 +59,8 @@ Not done, and must not be claimed:
 | 1:20 | Check tab: English wrong, Hindi right | Language gap: the glossed sentence, then the sibling item. |
 | 1:50 | Check tab: English wrong, Hindi wrong | Concept gap: R1 of the paragraph and its prerequisite, then the same item. |
 | 2:20 | Progress map | Rungs per paragraph, gaps found, override. |
-| 2:40 | Review tab | Teacher verdicts; the correction rate we report. |
+| 2:40 | Review tab | A correction applied and checked; a proposed term approved; the correction rate we report. |
+| 2:55 | Share pack, import on a second phone | The pack as one file; reading and the check with no server. |
 | 3:00 | Pilot runner, then `pilot_report.py` output | The pre-registered outcome and the real numbers, or the plain statement that the pilot is pending. |
 | 3:30 | Closing line | "Samajh helps a student understand what they used to need translated." |
 
