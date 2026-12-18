@@ -39,7 +39,8 @@ def _terms(user: str) -> list[tuple[str, str]]:
 def _r1(text: str, terms: list[tuple[str, str]]) -> tuple[str, list[TermUseOut]]:
     used: list[TermUseOut] = []
     for en, hi in terms:
-        pattern = re.compile(rf"(?<![A-Za-z])({re.escape(en)}(?:e?s|e)?)(?![A-Za-z])", re.IGNORECASE)
+        words = r"[\s-]+".join(re.escape(w) for w in en.split())
+        pattern = re.compile(rf"(?<![A-Za-z])({words}(?:e?s|e)?)(?![A-Za-z])", re.IGNORECASE)
         if pattern.search(text):
             text = pattern.sub(lambda m: f"{m.group(1)} ({hi})", text, count=1)
             used.append(TermUseOut(en=en, hi=hi))

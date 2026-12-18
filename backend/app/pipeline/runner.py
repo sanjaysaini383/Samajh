@@ -1,8 +1,9 @@
 """Orchestrates the pipeline for one lesson, saving after every stage and every section so the
 learner can start reading while the rest is still being written.
 
-Stages: segment (deterministic) -> adapt (model, per section in parallel; masking before, unmasking
-after) -> done. Every failure is written on the lesson and can be retried.
+Stages: segment (deterministic) -> adapt (model, per section in parallel; masking before, checks
+and unmasking after, one retry naming the failed checks) -> done. Every failure is written on the
+lesson and can be retried.
 """
 from __future__ import annotations
 
@@ -16,6 +17,7 @@ from ..llm import LLMProvider, UsageCounter, make_provider
 from ..prompts import adapt_system, adapt_user
 from ..schemas import AdaptOutput, Checks, Gloss, LessonPack, MaskSpanModel, PackStats, Paragraph, ParagraphOut, Section, TermUse, Usage
 from ..storage import Store
+from .checks import check_paragraph
 from .mask import MaskSpan, mask, unmask
 from .segment import segment
 
@@ -81,28 +83,44 @@ def apply_adaptation(p: Paragraph, out: ParagraphOut, glossary: Glossary) -> Non
     p.glosses = [Gloss(word=g.word.strip(), hi=g.hi.strip()) for g in out.glosses if g.word.strip() and g.hi.strip()]
 
 
+def _failures(p: Paragraph, po: ParagraphOut, glossary: Glossary) -> list[str]:
+    return check_paragraph(p.source, masked_source(p), spans_of(p), po.r1_hindi.strip(), po.r2_simple_english.strip(), glossary)
+
+
 async def adapt_section(pack: LessonPack, sec: Section, provider: LLMProvider, settings: Settings, glossary: Glossary, usage: UsageCounter, store: Store) -> None:
     paragraphs = [(p.id, masked_source(p)) for p in sec.paragraphs]
     terms = glossary.terms_in("\n".join(p.source for p in sec.paragraphs))
     system = adapt_system()
-    user = adapt_user(pack.title, sec.heading_en, terms, paragraphs)
     try:
-        out: AdaptOutput = await provider.structured(system=system, user=user, schema=AdaptOutput, effort=settings.effort, usage=usage)
+        out: AdaptOutput = await provider.structured(system=system, user=adapt_user(pack.title, sec.heading_en, terms, paragraphs), schema=AdaptOutput, effort=settings.effort, usage=usage)
         by_id = {po.id.strip(): po for po in out.paragraphs}
-        missing = [p.id for p in sec.paragraphs if p.id not in by_id]
-        if missing:
-            log.warning("section %s: paragraphs %s missing from output, retrying once", sec.id, missing)
-            retry = adapt_user(pack.title, sec.heading_en, terms, paragraphs, failures={pid: ["paragraph missing from output"] for pid in missing})
-            out2: AdaptOutput = await provider.structured(system=system, user=retry, schema=AdaptOutput, effort=settings.effort, usage=usage)
-            for po in out2.paragraphs:
-                by_id.setdefault(po.id.strip(), po)
+        failures = {p.id: (_failures(p, by_id[p.id], glossary) if p.id in by_id else ["paragraph missing from output"]) for p in sec.paragraphs}
+        failing = {pid: names for pid, names in failures.items() if names}
+        if failing:
+            # One retry for the whole section with the failed checks named; keep whichever attempt is better per paragraph.
+            log.warning("section %s: %d paragraph(s) failed checks, retrying once: %s", sec.id, len(failing), failing)
+            out2: AdaptOutput = await provider.structured(system=system, user=adapt_user(pack.title, sec.heading_en, terms, paragraphs, failures=failing), schema=AdaptOutput, effort=settings.effort, usage=usage)
+            by_id2 = {po.id.strip(): po for po in out2.paragraphs}
+            for p in sec.paragraphs:
+                if p.id not in failing:
+                    continue
+                po2 = by_id2.get(p.id)
+                failures2 = _failures(p, po2, glossary) if po2 else ["paragraph missing from output"]
+                if po2 and len(failures2) <= len(failures[p.id]):
+                    by_id[p.id] = po2
+                    failures[p.id] = failures2
         for p in sec.paragraphs:
             po = by_id.get(p.id)
+            names = failures[p.id]
+            attempts = 2 if p.id in failing else 1
             if po is None:
-                p.checks = Checks(status="failed", failures=["paragraph missing from output"], attempts=2)
+                p.checks = Checks(status="failed", failures=names, attempts=attempts)
                 continue
             apply_adaptation(p, po, glossary)
-            p.checks = Checks(status="ok", attempts=1)
+            if not names:
+                p.checks = Checks(status="retried" if attempts == 2 else "ok", attempts=attempts)
+            else:
+                p.checks = Checks(status="needs_review", failures=names, attempts=attempts)
         sec.heading_hi = out.heading_hi.strip() or sec.heading_en
         sec.status = "ready"
     except Exception as exc:  # noqa: BLE001 - one bad section must not sink the chapter

@@ -2,8 +2,9 @@
 and Equations", so the app demos the three rungs without credentials.
 
 Rung 1 (Hindi explanation) and rung 2 (simplified English) were written by the team, with terms
-from backend/glossary/hi.csv. Masking, token and glossary checks are run by the real pipeline code,
-not hand-set, so a hand-written rung that altered an equation would be caught here.
+from backend/glossary/hi.csv. The pipeline's own deterministic checks (pipeline/checks.py) are run on
+every hand-written rung, so an altered equation, a dropped number or a missing glossary term would
+fail the build.
 
 Run from the repo root:  backend/.venv/Scripts/python.exe scripts/build_sample_pack.py
 Output: backend/sample_data/lesson_pack_chemical_reactions_hi.json
@@ -18,8 +19,9 @@ ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT / "backend"))
 
 from app.glossary import Glossary  # noqa: E402
-from app.pipeline.mask import apply_spans, token_counts  # noqa: E402
-from app.pipeline.runner import build_sections, compute_stats, merge_terms, spans_of  # noqa: E402
+from app.pipeline.checks import check_paragraph  # noqa: E402
+from app.pipeline.mask import apply_spans  # noqa: E402
+from app.pipeline.runner import build_sections, compute_stats, masked_source, merge_terms, spans_of  # noqa: E402
 from app.schemas import Checks, Gloss, LessonPack, TermUse, Usage  # noqa: E402
 
 SOURCE = ROOT / "backend" / "sample_data" / "chemical_reactions.en.txt"
@@ -151,13 +153,9 @@ def build() -> LessonPack:
         sec.status = "ready"
         for p, (r1, r2, extra_terms, glosses) in zip(sec.paragraphs, paras):
             spans = spans_of(p)
-            expected = {sp.token: 1 for sp in spans}
-            for name, rung in (("r1", r1), ("r2", r2)):
-                counts = token_counts(apply_spans(rung, spans))
-                assert counts == expected, f"{p.id} {name}: protected spans differ from source: {counts} vs {expected}"
+            failures = check_paragraph(p.source, masked_source(p), spans, apply_spans(r1, spans), apply_spans(r2, spans), glossary)
+            assert not failures, f"{p.id}: {failures}"
             terms = [TermUse(en=t.en, hi=t.hi, official=True) for t in glossary.terms_in(p.source)]
-            for t in terms:
-                assert t.hi in r1, f"{p.id}: glossary term {t.en} = {t.hi} missing from r1"
             terms += [TermUse(en=en, hi=hi, official=False) for en, hi in extra_terms]
             p.r1, p.r2 = r1, r2
             p.terms = terms
