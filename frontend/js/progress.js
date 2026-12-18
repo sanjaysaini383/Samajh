@@ -5,7 +5,7 @@
 import { t } from './i18n.js';
 import { el, session } from './session.js';
 import { progressRows } from './learner.js';
-import { pendingCount, sync, onSync } from './events.js';
+import { pendingCount, localCount, sync, onSync } from './events.js';
 
 function rungBar(rung) {
   return el('span', { class: 'rungbar', 'aria-label': `${t('rung_short')} ${rung}` }, [1, 2, 3].map((r) => el('span', { class: `seg${r <= rung ? ' on' : ''}${r === rung ? ' now' : ''}` }, String(r))));
@@ -19,10 +19,11 @@ export function renderProgress(root, pack, ctx) {
   for (const r of rows) counts[r.rung] += 1;
   const concepts = Object.entries(state.concepts);
 
-  const syncLine = el('p', { class: 'small muted' });
+  const syncLine = el('p', { class: 'small muted sync-line' });
   const drawSync = async () => {
     const n = await pendingCount();
-    syncLine.replaceChildren(...[n ? `${t('pending_events', { n })} ` : t('all_synced'), n ? el('button', { class: 'btn btn-sm', type: 'button', onclick: () => sync().then(drawSync) }, t('sync_now')) : null].filter(Boolean));
+    const kept = await localCount(pack.id);
+    syncLine.replaceChildren(...[n ? `${t('pending_events', { n })} ` : t('all_synced'), n ? el('button', { class: 'btn btn-sm', type: 'button', onclick: () => sync().then(drawSync) }, t('sync_now')) : null, kept ? el('span', { class: 'muted' }, ` ${t('kept_local', { n: kept })}`) : null].filter(Boolean));
   };
   drawSync();
   const off = onSync(() => drawSync());

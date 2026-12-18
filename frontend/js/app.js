@@ -14,6 +14,7 @@ import { sync as syncEvents, onSync, pendingCount } from './events.js';
 import { renderPlacement, placementPrompt } from './placement.js';
 import { renderProgress } from './progress.js';
 import { renderPilot } from './pilot.js';
+import { exportPack, importPackFile } from './pack.js';
 
 const main = document.getElementById('main');
 const banner = document.getElementById('banner');
@@ -132,6 +133,31 @@ async function renderHome() {
   const list = el('section', { class: 'card' }, el('h2', {}, t('my_lessons')));
   main.append(list);
   await renderLessonList(list);
+
+  const importInput = el('input', { type: 'file', accept: '.json,application/json', 'aria-label': t('import_pack') });
+  importInput.addEventListener('change', async () => {
+    const file = importInput.files[0];
+    if (!file) return;
+    try {
+      const pack = await importPackFile(file);
+      toast(t('imported_pack', { title: pack.title }));
+      list.replaceChildren(el('h2', {}, t('my_lessons')));
+      await renderLessonList(list);
+    } catch (err) { toast(`${t('import_failed')}: ${err.message}`, true); }
+    importInput.value = '';
+  });
+  main.append(el('section', { class: 'card' },
+    el('h2', {}, t('import_pack')),
+    el('p', { class: 'muted' }, t('import_pack_help')),
+    importInput));
+
+  const tokenInput = el('input', { type: 'password', value: prefs.get('token', ''), autocomplete: 'off', 'aria-label': t('token_label') });
+  tokenInput.addEventListener('change', () => { prefs.set('token', tokenInput.value.trim()); toast(t('saved')); });
+  main.append(el('details', { class: 'card' },
+    el('summary', {}, t('settings_title')),
+    el('label', {}, t('token_label'), tokenInput),
+    el('p', { class: 'help' }, config && config.token_required ? t('token_required_help') : t('token_help')),
+    config && config.daily_budget_inr ? el('p', { class: 'help' }, t('budget_line', { spent: (config.spent_today.inr || 0).toFixed(2), cap: config.daily_budget_inr.toFixed(2) })) : null));
 }
 
 async function renderLessonList(container) {
@@ -143,7 +169,12 @@ async function renderLessonList(container) {
     fromCache = true;
     lessons = (await offline.listPacks()).map((p) => ({ ...p, sections: p.sections.length, paragraphs: p.stats.paragraphs, items: p.items.length, needs_review: p.stats.needs_review }));
   }
-  const saved = new Set((await offline.listPacks()).map((p) => p.id));
+  const devicePacks = await offline.listPacks();
+  const saved = new Set(devicePacks.map((p) => p.id));
+  const onServer = new Set(lessons.map((l) => l.id));
+  for (const p of devicePacks) { // packs that came in as a file exist only on this device
+    if (!onServer.has(p.id)) lessons.push({ ...p, sections: p.sections.length, paragraphs: p.stats.paragraphs, items: p.items.length, needs_review: p.stats.needs_review, device_only: true });
+  }
   const rows = lessons.map((l) => {
     const status = l.status === 'ready' ? 'badge-ok' : l.status === 'failed' ? 'badge-bad' : 'badge-warn';
     return el('div', { class: 'lesson-item' },
@@ -152,15 +183,15 @@ async function renderLessonList(container) {
         el('div', { class: 'lesson-meta' },
           el('span', { class: `badge ${status}` }, t(`status_${l.status}`)),
           l.is_sample ? el('span', { class: 'badge badge-info' }, t('sample_badge')) : null,
-          saved.has(l.id) ? el('span', { class: 'badge' }, t('saved_badge')) : null,
+          l.device_only ? el('span', { class: 'badge badge-info' }, t('device_only_badge')) : saved.has(l.id) ? el('span', { class: 'badge' }, t('saved_badge')) : null,
           el('span', {}, `${l.sections} · ${l.paragraphs} ${t('paragraphs')} · ${l.items} ${t('items')}`),
           l.needs_review ? el('span', { class: 'badge badge-bad' }, `${l.needs_review} ${t('needs_review_n')}`) : null)),
       el('div', { class: 'row' },
         el('a', { class: 'btn btn-sm', href: `#/lesson/${l.id}` }, t('open')),
-        l.is_sample || fromCache ? null : el('button', { class: 'btn btn-sm btn-ghost', type: 'button', onclick: async () => {
+        l.is_sample || (fromCache && !l.device_only) ? null : el('button', { class: 'btn btn-sm btn-ghost', type: 'button', onclick: async () => {
           if (!confirm(t('confirm_delete'))) return;
           try {
-            await api.deleteLesson(l.id);
+            if (!l.device_only) await api.deleteLesson(l.id);
             await offline.deletePack(l.id);
             container.replaceChildren(el('h2', {}, t('my_lessons')));
             await renderLessonList(container);
@@ -229,7 +260,11 @@ async function renderLesson(id, tabId = 'read', params = {}) {
       pack.stats.needs_review ? el('span', { class: 'badge badge-bad' }, `${pack.stats.needs_review} ${t('needs_review_n')}`) : null,
       pack.stats.review_flags ? el('span', { class: 'badge badge-warn' }, `${pack.stats.review_flags} ${t('flagged').toLowerCase()}`) : null,
       session.participant ? el('span', { class: 'badge' }, session.participant) : null,
-      pendingBadge));
+      pack.imported ? el('span', { class: 'badge badge-info' }, t('device_only_badge')) : null,
+      pendingBadge,
+      pack.status === 'ready' ? el('button', { class: 'btn btn-sm btn-ghost', type: 'button', title: t('export_pack_help'), onclick: async () => {
+        try { const how = await exportPack(pack); if (how !== 'cancelled') toast(t(how === 'shared' ? 'pack_shared' : 'pack_downloaded')); } catch (err) { toast(err.message, true); }
+      } }, t('export_pack')) : null));
   main.append(head);
   if (pack.status === 'failed') {
     main.append(el('div', { class: 'card' }, el('p', { class: 'badge badge-bad' }, t('status_failed')), el('p', {}, pack.error || ''),

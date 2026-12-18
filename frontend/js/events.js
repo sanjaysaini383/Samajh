@@ -46,7 +46,7 @@ export async function sync() {
   syncing = true;
   let sent = 0;
   try {
-    const pending = await eventStore.pending();
+    const pending = (await eventStore.pending()).filter((e) => !e.local);
     const groups = new Map();
     for (const e of pending) {
       const key = `${e.lesson_id}::${e.participant}`;
@@ -62,8 +62,11 @@ export async function sync() {
         await eventStore.remove(events.map((e) => e.id));
         sent += events.length;
       } catch (err) {
-        if (!err.offline && /404/.test(err.message)) await eventStore.remove(events.map((e) => e.id)); // lesson deleted on the server
-        else break;
+        if (!err.offline && err.status === 404) {
+          // The server does not know this lesson (a pack that came in as a file, or one deleted
+          // there). The events stay on the device, marked local, so nothing a student did is lost.
+          for (const e of events) await eventStore.add({ ...e, local: true });
+        } else break;
       }
     }
   } finally {
@@ -74,7 +77,12 @@ export async function sync() {
 }
 
 export async function pendingCount() {
-  return (await eventStore.pending()).length;
+  return (await eventStore.pending()).filter((e) => !e.local).length;
+}
+
+/* Events kept on this device because the server does not know the lesson. */
+export async function localCount(lessonId) {
+  return (await eventStore.pending(lessonId)).filter((e) => e.local).length;
 }
 
 if (typeof window !== 'undefined') window.addEventListener('online', () => sync().catch(() => {}));
