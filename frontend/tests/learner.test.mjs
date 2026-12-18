@@ -78,3 +78,9 @@ test('flagged items are never asked, in placement or in the check', () => {
   assert.deepEqual(pickPlacementItems(items, 5).map((i) => i.id), ['I1', 'I3']);
   assert.deepEqual(orderItems(items).map((i) => i.id), ['I1', 'I3']);
 });
+
+test('"I don\'t know" goes to the Hindi twin; unknown in Hindi too is recorded as unsure, not as a concept gap', () => {
+  assert.deepEqual(afterEnglish('unknown', 2), { next: 'hindi', rung_after: 2 });
+  assert.deepEqual(afterHindi('unknown', 2), { next: 'remediate', diagnosis: 'unknown', rung_after: 1 });
+  assert.deepEqual(afterHindi(false, 2), { next: 'remediate', diagnosis: 'concept', rung_after: 1 });
+});

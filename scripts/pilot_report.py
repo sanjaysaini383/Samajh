@@ -21,7 +21,7 @@ import sys
 from collections import defaultdict
 from pathlib import Path
 
-COLUMNS = ["event_id", "lesson_id", "participant", "phase", "concept", "item_id", "paragraph_id", "lang", "correct", "ms", "rung_before", "rung_after", "diagnosis", "arm", "ts", "created_at"]
+COLUMNS = ["event_id", "lesson_id", "participant", "phase", "concept", "item_id", "paragraph_id", "lang", "correct", "ms", "rung_before", "rung_after", "diagnosis", "arm", "unknown", "detail", "ts", "created_at"]
 
 
 def load_rows(args) -> list[dict]:
@@ -118,9 +118,12 @@ def pilot_pairs(rows: list[dict]) -> tuple[list[tuple], dict]:
 
 
 def check_summary(rows: list[dict]) -> dict:
-    out = {"participants": set(), "placement": [], "en": [0, 0], "hi": [0, 0], "language": 0, "concept": 0, "climbs": 0, "by_concept": defaultdict(lambda: {"language": 0, "concept": 0, "asked": 0})}
+    out = {"participants": set(), "placement": [], "en": [0, 0], "hi": [0, 0], "language": 0, "concept": 0, "unknown": 0, "unknown_answers": 0, "climbs": 0, "blockers": defaultdict(int), "by_concept": defaultdict(lambda: {"language": 0, "concept": 0, "unknown": 0, "asked": 0})}
     placement: dict[tuple, list] = defaultdict(list)
     for r in rows:
+        if r["phase"] == "blocker" and r.get("detail"):
+            out["blockers"][r["detail"].strip().lower()] += 1
+            continue
         if r["phase"] not in ("check", "placement"):
             continue
         out["participants"].add(r["participant"] or "(anon)")
@@ -130,7 +133,8 @@ def check_summary(rows: list[dict]) -> dict:
         lang = "hi" if r["lang"] == "hi" else "en"
         out[lang][0] += 1
         out[lang][1] += as_int(r["correct"])
-        if r["diagnosis"] in ("language", "concept"):
+        out["unknown_answers"] += as_int(r.get("unknown"))
+        if r["diagnosis"] in ("language", "concept", "unknown"):
             out[r["diagnosis"]] += 1
             out["by_concept"][r["concept"]][r["diagnosis"]] += 1
         out["by_concept"][r["concept"]]["asked"] += 1
@@ -187,14 +191,17 @@ def main() -> int:
         return 0
     en, hi = c["en"], c["hi"]
     print(f"  participants {len(c['participants'])}   English items {en[0]} ({en[1] / en[0] * 100 if en[0] else 0:.0f}% right)   Hindi twins {hi[0]} ({hi[1] / hi[0] * 100 if hi[0] else 0:.0f}% right)")
-    print(f"  language gaps {c['language']}   concept gaps {c['concept']}   rung climbs {c['climbs']}")
+    print(f"  language gaps {c['language']}   concept gaps {c['concept']}   not sure in either {c['unknown']}   'I don't know' answers {c['unknown_answers']}   rung climbs {c['climbs']}")
+    if c["blockers"]:
+        top = sorted(c["blockers"].items(), key=lambda kv: (-kv[1], kv[0]))[:12]
+        print("  English words tapped as blockers: " + ", ".join(f"{w} ({n})" for w, n in top))
     if c["placement"]:
         print(f"  placement scores (of 5): {sorted(c['placement'])}")
     worst = sorted(c["by_concept"].items(), key=lambda kv: -(kv[1]["language"] + kv[1]["concept"]))[:8]
     if worst:
-        print("  concepts by gaps found (language / concept / asked):")
+        print("  concepts by gaps found (language / concept / not sure / asked):")
         for name, v in worst:
-            print(f"    {name:<36} {v['language']:>3} / {v['concept']:>3} / {v['asked']:>3}")
+            print(f"    {name:<36} {v['language']:>3} / {v['concept']:>3} / {v['unknown']:>3} / {v['asked']:>3}")
     return 0
 
 

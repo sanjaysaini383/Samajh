@@ -11,36 +11,63 @@ import { logEvent } from './events.js';
 import { afterEnglish, afterHindi, afterSibling, afterReask, optionOrder, orderItems } from './learner.js';
 import { renderParagraph } from './reader.js';
 
-/* Renders one multiple-choice item. onAnswer({correct, ms, picked}) fires once, after submit. */
-export function renderItem(container, text, { lang, order, answerIndex, onAnswer, phase = '' }) {
+/* Renders one multiple-choice item. onAnswer({correct, unknown, ms, picked}) fires once, after submit
+   or after "I don't know". With dontKnow: false the button is left out (pilot items). */
+export function renderItem(container, text, { lang, order, answerIndex, onAnswer, phase = '', dontKnow = true }) {
   const name = `opt-${Math.random().toString(36).slice(2, 8)}`;
   const started = performance.now();
   const opts = el('div', { class: 'opts', role: 'radiogroup' }, order.map((orig, k) =>
     el('label', { dataset: { orig: String(orig) } }, el('input', { type: 'radio', name, value: String(orig) }), el('span', { lang }, `${'ABCD'[k]}. ${text.options[orig]}`))));
   const submit = el('button', { class: 'btn btn-primary', type: 'button' }, t('submit_answer'));
+  const skip = dontKnow ? el('button', { class: 'btn btn-ghost', type: 'button' }, t('dont_know')) : null;
   const feedback = el('div', { class: 'feedback', 'aria-live': 'polite' });
   const card = el('div', { class: 'q' },
     phase ? el('div', { class: 'q-phase' }, phase) : null,
     el('p', { class: 'qt', lang }, text.stem),
-    opts, el('div', { class: 'row' }, submit), feedback);
-  submit.addEventListener('click', () => {
-    const picked = card.querySelector(`input[name="${name}"]:checked`);
-    if (!picked) return;
-    const pickedIndex = Number(picked.value);
-    const correct = pickedIndex === answerIndex;
+    opts, el('div', { class: 'row' }, submit, skip), feedback);
+  const finish = (pickedIndex, unknown) => {
+    const correct = !unknown && pickedIndex === answerIndex;
     card.querySelectorAll('input').forEach((i) => { i.disabled = true; });
     submit.disabled = true;
+    if (skip) skip.disabled = true;
     for (const label of opts.children) {
       const orig = Number(label.dataset.orig);
       if (orig === answerIndex) label.classList.add('correct');
       else if (orig === pickedIndex) label.classList.add('wrong');
     }
-    feedback.className = `feedback ${correct ? 'ok' : 'bad'}`;
-    feedback.replaceChildren(el('b', {}, correct ? t('correct') : t('wrong')), ' ', el('span', { lang }, text.explanation || ''));
-    onAnswer({ correct, ms: Math.round(performance.now() - started), picked: pickedIndex });
+    feedback.className = `feedback ${correct ? 'ok' : unknown ? 'muted' : 'bad'}`;
+    feedback.replaceChildren(el('b', {}, correct ? t('correct') : unknown ? t('unknown_noted') : t('wrong')), ' ', el('span', { lang }, text.explanation || ''));
+    onAnswer({ correct, unknown, ms: Math.round(performance.now() - started), picked: pickedIndex });
+  };
+  submit.addEventListener('click', () => {
+    const picked = card.querySelector(`input[name="${name}"]:checked`);
+    if (!picked) return;
+    finish(Number(picked.value), false);
   });
+  if (skip) skip.addEventListener('click', () => finish(-1, true));
   container.append(card);
   return card;
+}
+
+/* The English stem as tappable words: a learner marks the words that blocked them. Each tap is a
+   'blocker' event, so the pilot can list which English words stand between students and the concept. */
+function tappableStem(stem, onTap) {
+  const node = el('p', { class: 'qt tappable', lang: 'en' });
+  const tapped = new Set();
+  for (const token of stem.split(/(\s+)/)) {
+    if (!token.trim()) { node.append(document.createTextNode(token)); continue; }
+    const word = token.replace(/^[^A-Za-z0-9]+|[^A-Za-z0-9]+$/g, '').toLowerCase();
+    if (!word) { node.append(document.createTextNode(token)); continue; }
+    const btn = el('button', { class: 'word', type: 'button', 'aria-pressed': 'false' }, token);
+    btn.addEventListener('click', () => {
+      if (tapped.has(word)) return;
+      tapped.add(word);
+      btn.setAttribute('aria-pressed', 'true');
+      onTap(word);
+    });
+    node.append(btn);
+  }
+  return node;
 }
 
 function rungNote(pid, before, after) {
@@ -52,7 +79,7 @@ export function renderCheck(root, pack, ctx) {
   root.replaceChildren();
   const items = orderItems(pack.items || [], session.state.concepts);
   if (!items.length) { root.append(el('div', { class: 'card' }, el('p', { class: 'muted' }, t('no_items')))); return; }
-  const totals = { asked: 0, climbed: 0, language: 0, concept: 0 };
+  const totals = { asked: 0, climbed: 0, language: 0, concept: 0, unknown: 0 };
   let i = 0;
 
   const log = (fields) => logEvent(pack.id, session.participant, fields);
@@ -75,7 +102,8 @@ export function renderCheck(root, pack, ctx) {
         el('div', { class: 'stat' }, el('div', { class: 'v' }, String(totals.asked)), el('div', { class: 'k' }, t('answered'))),
         el('div', { class: 'stat' }, el('div', { class: 'v' }, String(totals.climbed)), el('div', { class: 'k' }, t('climbed'))),
         el('div', { class: 'stat' }, el('div', { class: 'v' }, String(totals.language)), el('div', { class: 'k' }, t('diag_language_short'))),
-        el('div', { class: 'stat' }, el('div', { class: 'v' }, String(totals.concept)), el('div', { class: 'k' }, t('diag_concept_short')))),
+        el('div', { class: 'stat' }, el('div', { class: 'v' }, String(totals.concept)), el('div', { class: 'k' }, t('diag_concept_short'))),
+        el('div', { class: 'stat' }, el('div', { class: 'v' }, String(totals.unknown)), el('div', { class: 'k' }, t('diag_unknown_short')))),
       el('p', { class: 'muted' }, t('check_done_note')),
       el('div', { class: 'row' },
         el('button', { class: 'btn btn-primary', type: 'button', onclick: () => ctx.go('progress') }, t('tab_progress')),
@@ -97,10 +125,10 @@ export function renderCheck(root, pack, ctx) {
     card.append(body);
 
     const askEnglish = () => {
-      renderItem(body, item.en, { lang: 'en', order, answerIndex: item.answer_index, phase: t('phase_en'), onAnswer: async ({ correct, ms }) => {
+      renderItem(body, item.en, { lang: 'en', order, answerIndex: item.answer_index, phase: t('phase_en'), onAnswer: async ({ correct, unknown, ms }) => {
         totals.asked += 1;
-        const res = afterEnglish(correct, rungBefore);
-        await log({ concept: item.concept, item_id: item.id, paragraph_id: pid, lang: 'en', correct, ms, rung_before: rungBefore, rung_after: res.rung_after });
+        const res = afterEnglish(unknown ? 'unknown' : correct, rungBefore);
+        await log({ concept: item.concept, item_id: item.id, paragraph_id: pid, lang: 'en', correct, unknown, ms, rung_before: rungBefore, rung_after: res.rung_after });
         if (correct) {
           for (const p of pids) await session.setRung(p, res.rung_after);
           await session.noteConcept(item.concept, { correct: true });
@@ -114,12 +142,15 @@ export function renderCheck(root, pack, ctx) {
     };
 
     const askHindi = () => {
-      renderItem(body, item.hi, { lang: 'hi', order, answerIndex: item.answer_index, phase: t('phase_hi'), onAnswer: async ({ correct, ms }) => {
+      renderItem(body, item.hi, { lang: 'hi', order, answerIndex: item.answer_index, phase: t('phase_hi'), onAnswer: async ({ correct, unknown, ms }) => {
         totals.asked += 1;
-        const res = afterHindi(correct, rungBefore);
-        await log({ concept: item.concept, item_id: item.id, paragraph_id: pid, lang: 'hi', correct, ms, rung_before: rungBefore, rung_after: res.rung_after, diagnosis: res.diagnosis });
+        const res = afterHindi(unknown ? 'unknown' : correct, rungBefore);
+        await log({ concept: item.concept, item_id: item.id, paragraph_id: pid, lang: 'hi', correct, unknown, ms, rung_before: rungBefore, rung_after: res.rung_after, diagnosis: res.diagnosis });
         await session.noteConcept(item.concept, { correct: false, diagnosis: res.diagnosis });
-        if (res.diagnosis === 'language') { totals.language += 1; showLanguageGap(); } else { totals.concept += 1; for (const p of pids) await session.setRung(p, res.rung_after); showConceptGap(); }
+        if (res.diagnosis === 'language') { totals.language += 1; showLanguageGap(); return; }
+        totals[res.diagnosis === 'unknown' ? 'unknown' : 'concept'] += 1;
+        for (const p of pids) await session.setRung(p, res.rung_after);
+        showConceptGap(res.diagnosis === 'unknown');
       } });
     };
 
@@ -128,8 +159,9 @@ export function renderCheck(root, pack, ctx) {
       body.append(el('div', { class: 'diag diag-language' },
         el('h3', {}, t('diag_language')),
         el('p', {}, t('diag_language_note')),
+        el('p', { class: 'small muted' }, t('tap_blockers')),
         el('div', { class: 'glossed' },
-          el('p', { lang: 'en' }, item.en.stem),
+          tappableStem(item.en.stem, (word) => log({ phase: 'blocker', concept: item.concept, item_id: item.id, paragraph_id: pid, lang: 'en', correct: false, detail: word })),
           el('p', { lang: 'hi', class: 'muted' }, item.hi.stem)),
         p && p.terms && p.terms.length ? el('div', { class: 'chips' }, el('span', { class: 'chips-label' }, t('terms_in_para')), p.terms.map((x) => el('span', { class: 'chip' }, el('b', {}, x.en), ' = ', el('span', { lang: 'hi' }, x.hi)))) : null,
         el('button', { class: 'btn btn-dark', type: 'button', onclick: (e) => { e.target.disabled = true; body.append(el('p', { class: 'step-note' }, t('sibling_intro'))); askSibling(); } }, t('continue'))));
@@ -148,12 +180,12 @@ export function renderCheck(root, pack, ctx) {
       } });
     };
 
-    const showConceptGap = () => {
+    const showConceptGap = (unsure = false) => {
       const p = paragraphById(pack, pid);
       const dep = item.depends_on ? paragraphById(pack, item.depends_on) : null;
       const box = el('div', { class: 'diag diag-concept' },
-        el('h3', {}, t('diag_concept')),
-        el('p', {}, t('diag_concept_note')));
+        el('h3', {}, unsure ? t('diag_unknown') : t('diag_concept')),
+        el('p', {}, unsure ? t('diag_unknown_note') : t('diag_concept_note')));
       if (dep) box.append(el('div', { class: 'lab' }, t('prerequisite')), renderParagraph(dep));
       if (p) box.append(el('div', { class: 'lab' }, t('this_paragraph')), renderParagraph(p));
       box.append(el('button', { class: 'btn btn-dark', type: 'button', onclick: (e) => { e.target.disabled = true; body.append(el('p', { class: 'step-note' }, t('reask_intro'))); askAgain(); } }, t('try_again')));

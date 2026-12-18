@@ -60,20 +60,23 @@ export function diagnose(enCorrect, hiCorrect) {
   return hiCorrect ? 'language' : 'concept';
 }
 
-/* After the English item: climb on a right answer, else ask the Hindi twin. */
-export function afterEnglish(correct, rungBefore) {
+/* An answer is true (right), false (wrong) or 'unknown' (the learner chose "I don't know" rather than
+   guess). A guess that happens to be wrong and an honest "I don't know" both lead to the Hindi twin,
+   but only a wrong answer in Hindi is called a concept gap; "I don't know" in Hindi is recorded as
+   'unknown', not as evidence either way. */
+export function afterEnglish(result, rungBefore) {
   const before = clampRung(rungBefore);
-  return correct ? { next: 'done', rung_after: nextRung(before) } : { next: 'hindi', rung_after: before };
+  return result === true ? { next: 'done', rung_after: nextRung(before) } : { next: 'hindi', rung_after: before };
 }
 
 /* After the Hindi twin: a language gap gets a glossed sentence and a sibling item; a concept gap gets
    rung 1 of the paragraph and its prerequisite, then the same item again. The rung does not move on a
-   language gap; on a concept gap it goes to rung 1 so the next reading is the explanation. */
-export function afterHindi(correct, rungBefore) {
+   language gap; on a concept gap or an unknown it goes to rung 1 so the next reading is the explanation. */
+export function afterHindi(result, rungBefore) {
   const before = clampRung(rungBefore);
-  return correct
-    ? { next: 'sibling', diagnosis: 'language', rung_after: before }
-    : { next: 'remediate', diagnosis: 'concept', rung_after: RUNG_MIN };
+  if (result === true) return { next: 'sibling', diagnosis: 'language', rung_after: before };
+  if (result === 'unknown') return { next: 'remediate', diagnosis: 'unknown', rung_after: RUNG_MIN };
+  return { next: 'remediate', diagnosis: 'concept', rung_after: RUNG_MIN };
 }
 
 /* After the sibling English item (language gap path): right means the concept was there all along, so
@@ -125,6 +128,7 @@ export function progressRows(pack, state) {
         concepts,
         language: concepts.filter((c) => c.last_diagnosis === 'language').length,
         concept: concepts.filter((c) => c.last_diagnosis === 'concept').length,
+        unknown: concepts.filter((c) => c.last_diagnosis === 'unknown').length,
         needs_review: Boolean(p.checks && p.checks.status === 'needs_review'),
       });
     }

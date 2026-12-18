@@ -134,7 +134,7 @@ function runSession(stage, pack, { participant, arm, section, items, onDone }) {
       }
       const item = items[i];
       body.replaceChildren(el('div', { class: 'check-head' }, el('span', { class: 'badge' }, t('question_n', { i: i + 1, n: items.length })), el('span', { class: 'badge badge-info' }, item.concept)));
-      renderItem(body, { stem: item.stem, options: item.options, explanation: '' }, { lang: 'en', order: optionOrder(`${participant}:${item.id}`, 4), answerIndex: item.answer_index, onAnswer: async ({ correct, ms: itemMs }) => {
+      renderItem(body, { stem: item.stem, options: item.options, explanation: '' }, { lang: 'en', order: optionOrder(`${participant}:${item.id}`, 4), answerIndex: item.answer_index, dontKnow: false, onAnswer: async ({ correct, ms: itemMs }) => {
         if (correct) correctCount += 1;
         await logEvent(pack.id, participant, { phase: 'pilot', concept: item.concept, item_id: item.id, paragraph_id: paras[0] ? paras[0].id : '', lang: 'en', correct, ms: itemMs, arm });
         body.append(el('button', { class: 'btn btn-dark', type: 'button', onclick: () => { i += 1; draw(); } }, i + 1 < items.length ? t('next_question') : t('finish')));

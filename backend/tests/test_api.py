@@ -91,20 +91,25 @@ def test_events_report_and_csv(client):
         _event(3, item_id="I5s", correct=True, rung_after=2),  # sibling right, rung climbs
         _event(4, concept="precipitation", item_id="I7", paragraph_id="P10"),
         _event(5, concept="precipitation", item_id="I7", paragraph_id="P10", lang="hi", diagnosis="concept"),
+        _event(7, concept="oxidation", item_id="I8", paragraph_id="P11", lang="hi", unknown=True, diagnosis="unknown"),  # "I don't know" in Hindi too
+        _event(8, phase="blocker", concept="state symbols", item_id="I5", detail="evolution", rung_before=None, rung_after=None),  # a tapped word
     ]
     r = client.post(f"/api/lessons/{lesson}/events", json={"participant": "P07", "events": batch})
-    assert r.status_code == 201 and r.json() == {"stored": 5, "received": 5}
+    assert r.status_code == 201 and r.json() == {"stored": 7, "received": 7}
     # A retried batch (lost response) is not double-counted.
     r = client.post(f"/api/lessons/{lesson}/events", json={"participant": "P07", "events": batch[:2] + [_event(6, phase="placement", correct=True, paragraph_id="", rung_before=None, rung_after=None)]})
     assert r.json() == {"stored": 1, "received": 3}
 
     report = client.get(f"/api/lessons/{lesson}/report").json()
-    assert report["participants"] == 1 and report["events"] == 6
-    assert report["diagnoses"] == {"language": 1, "concept": 1}
-    assert report["by_lang"]["en"]["asked"] == 4 and report["by_lang"]["hi"]["correct"] == 1
-    assert report["rungs"] == {"1": 1, "2": 1, "3": 0}
-    assert report["concepts"]["state symbols"]["language"] == 1 and report["concepts"]["precipitation"]["concept"] == 1
-    assert client.get("/api/report").json()["events"] == 6
+    assert report["participants"] == 1 and report["events"] == 8
+    assert report["diagnoses"] == {"language": 1, "concept": 1, "unknown": 1}
+    assert report["unknown_answers"] == 1
+    assert report["blockers"] == [{"word": "evolution", "count": 1}]
+    assert report["by_lang"]["en"]["asked"] == 4, "a tapped word is not an answer"
+    assert report["by_lang"]["hi"]["asked"] == 3 and report["by_lang"]["hi"]["correct"] == 1
+    assert report["rungs"] == {"1": 2, "2": 1, "3": 0}
+    assert report["concepts"]["state symbols"]["language"] == 1 and report["concepts"]["precipitation"]["concept"] == 1 and report["concepts"]["oxidation"]["unknown"] == 1
+    assert client.get("/api/report").json()["events"] == 8
 
     # Pilot arms: reading-time events count as time on the section, not as answers.
     pilot = [
@@ -121,7 +126,7 @@ def test_events_report_and_csv(client):
     assert client.get(f"/api/lessons/{lesson}/report").json()["by_lang"]["en"]["asked"] == 7, "reading events are not answers"
 
     csv_text = client.get(f"/api/report.csv?lesson={lesson}").text
-    assert csv_text.startswith("event_id,lesson_id,participant") and csv_text.count("\n") == 12
+    assert csv_text.startswith("event_id,lesson_id,participant") and csv_text.count("\n") == 14 and ",unknown,detail," in csv_text.split("\n")[0]
     assert "P07" in csv_text and "name" not in csv_text.split("\n")[0]
 
     assert client.post(f"/api/lessons/{lesson}/events", json={"participant": "P07", "events": []}).status_code == 400

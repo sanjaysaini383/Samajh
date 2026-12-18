@@ -295,7 +295,7 @@ class LearnerEvent(BaseModel):
     """One answer in the check loop. Written on the device first, synced in batches."""
 
     id: str = Field(description="Client-generated id; the same event sent twice is stored once")
-    phase: str = Field(default="check", description="placement | check | pilot")
+    phase: str = Field(default="check", description="placement | check | pilot | pilot_reading | blocker")
     concept: str = ""
     item_id: str = ""
     paragraph_id: str = ""
@@ -304,8 +304,10 @@ class LearnerEvent(BaseModel):
     ms: int = 0
     rung_before: int | None = None
     rung_after: int | None = None
-    diagnosis: str = Field(default="", description="'' | language | concept")
+    diagnosis: str = Field(default="", description="'' | language | concept | unknown")
     arm: str = Field(default="", description="pilot only: samajh | english")
+    unknown: bool = Field(default=False, description="The learner chose 'I don't know' instead of guessing")
+    detail: str = Field(default="", description="Free field: for phase 'blocker', the English word the learner tapped")
     ts: str = ""
 
 

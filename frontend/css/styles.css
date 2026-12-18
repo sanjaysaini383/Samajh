@@ -225,6 +225,9 @@ details summary { cursor: pointer; font-weight: 600; }
 .diag .pwrap { margin: .4rem 0 .8rem; }
 .glossed { background: var(--surface); border-radius: 8px; padding: .5rem .7rem; margin: .5rem 0; }
 .glossed p { margin: .2rem 0; }
+.tappable .word { border: 0; background: transparent; padding: 0 .05em; font: inherit; color: inherit; cursor: pointer; border-radius: 4px; border-bottom: 1px dotted var(--line); }
+.tappable .word[aria-pressed="true"] { background: var(--warn-soft); border-bottom: 2px solid var(--warn); }
+.feedback.muted { color: var(--muted); }
 
 /* Progress map */
 .placement-prompt { border-color: var(--teal); }

@@ -45,6 +45,8 @@ CREATE TABLE IF NOT EXISTS events (
     rung_after INTEGER,
     diagnosis TEXT NOT NULL DEFAULT '',
     arm TEXT NOT NULL DEFAULT '',
+    unknown INTEGER NOT NULL DEFAULT 0,
+    detail TEXT NOT NULL DEFAULT '',
     ts TEXT NOT NULL DEFAULT '',
     created_at TEXT NOT NULL,
     UNIQUE(lesson_id, event_id)
@@ -62,7 +64,8 @@ CREATE TABLE IF NOT EXISTS reviews (
 );
 """
 
-EVENT_COLUMNS = ["event_id", "lesson_id", "participant", "phase", "concept", "item_id", "paragraph_id", "lang", "correct", "ms", "rung_before", "rung_after", "diagnosis", "arm", "ts", "created_at"]
+EVENT_COLUMNS = ["event_id", "lesson_id", "participant", "phase", "concept", "item_id", "paragraph_id", "lang", "correct", "ms", "rung_before", "rung_after", "diagnosis", "arm", "unknown", "detail", "ts", "created_at"]
+_EVENT_ADDED = {"unknown": "INTEGER NOT NULL DEFAULT 0", "detail": "TEXT NOT NULL DEFAULT ''"}  # columns added after the first release
 
 
 def now_iso() -> str:
@@ -79,6 +82,11 @@ class Store:
             self.path.parent.mkdir(parents=True, exist_ok=True)
         async with aiosqlite.connect(self.path) as db:
             await db.executescript(_SCHEMA)
+            async with db.execute("PRAGMA table_info(events)") as cur:
+                present = {row[1] for row in await cur.fetchall()}
+            for column, ddl in _EVENT_ADDED.items():
+                if column not in present:
+                    await db.execute(f"ALTER TABLE events ADD COLUMN {column} {ddl}")
             await db.commit()
 
     # ---------------------------------------------------------------- lessons
@@ -138,7 +146,7 @@ class Store:
         ts = now_iso()
         participant = req.participant.strip()[:32]
         rows = [
-            (e.id[:64], lesson_id, participant, e.phase[:16], e.concept[:80], e.item_id[:16], e.paragraph_id[:16], e.lang[:4], int(e.correct), max(0, e.ms), e.rung_before, e.rung_after, e.diagnosis[:16], e.arm[:16], e.ts[:40], ts)
+            (e.id[:64], lesson_id, participant, e.phase[:16], e.concept[:80], e.item_id[:16], e.paragraph_id[:16], e.lang[:4], int(e.correct), max(0, e.ms), e.rung_before, e.rung_after, e.diagnosis[:16], e.arm[:16], int(e.unknown), e.detail[:80], e.ts[:40], ts)
             for e in req.events
             if e.id.strip()
         ]
@@ -176,12 +184,18 @@ class Store:
         events = await self._events(lesson_id)
         participants = sorted({e["participant"] for e in events})
         by_lang: dict[str, dict] = {}
-        diagnoses = {"language": 0, "concept": 0}
-        concepts: dict[str, dict] = defaultdict(lambda: {"en_asked": 0, "en_correct": 0, "hi_asked": 0, "hi_correct": 0, "language": 0, "concept": 0})
+        diagnoses = {"language": 0, "concept": 0, "unknown": 0}
+        unknown_answers = 0
+        blockers: dict[str, int] = defaultdict(int)
+        concepts: dict[str, dict] = defaultdict(lambda: {"en_asked": 0, "en_correct": 0, "hi_asked": 0, "hi_correct": 0, "language": 0, "concept": 0, "unknown": 0})
         arms: dict[str, dict] = defaultdict(lambda: {"participants": set(), "asked": 0, "correct": 0, "ms": 0, "reading_n": 0, "reading_ms": 0})
         latest_rung: dict[tuple[str, str], int] = {}
         for e in events:
             lang = e["lang"] or "en"
+            if e["phase"] == "blocker":  # a tapped English word, not an answer
+                if e["detail"]:
+                    blockers[e["detail"].strip().lower()] += 1
+                continue
             if e["phase"] == "pilot_reading":  # time on the section, not an answer
                 if e["arm"]:
                     a = arms[e["arm"]]
@@ -193,6 +207,7 @@ class Store:
             slot["asked"] += 1
             slot["correct"] += e["correct"]
             slot["ms"] += e["ms"]
+            unknown_answers += int(e.get("unknown") or 0)
             if e["diagnosis"] in diagnoses:
                 diagnoses[e["diagnosis"]] += 1
             if e["concept"]:
@@ -234,6 +249,8 @@ class Store:
             "events": len(events),
             "by_lang": by_lang,
             "diagnoses": diagnoses,
+            "unknown_answers": unknown_answers,
+            "blockers": [{"word": w, "count": c} for w, c in sorted(blockers.items(), key=lambda kv: (-kv[1], kv[0]))[:20]],
             "rungs": rungs,
             "concepts": dict(sorted(concepts.items())),
             "arms": arm_out,

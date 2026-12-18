@@ -30,6 +30,8 @@ export async function logEvent(lessonId, participant, fields) {
     rung_after: null,
     diagnosis: '',
     arm: '',
+    unknown: false,
+    detail: '',
     ts: new Date().toISOString(),
     ...fields,
   };

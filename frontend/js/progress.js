@@ -65,6 +65,7 @@ export function renderProgress(root, pack, ctx) {
         r.manual ? el('span', { class: 'badge' }, t('manual')) : null,
         r.language ? el('span', { class: 'badge badge-info' }, `${r.language} ${t('diag_language_short')}`) : null,
         r.concept ? el('span', { class: 'badge badge-warn' }, `${r.concept} ${t('diag_concept_short')}`) : null,
+        r.unknown ? el('span', { class: 'badge' }, `${r.unknown} ${t('diag_unknown_short')}`) : null,
         r.needs_review ? el('span', { class: 'badge badge-bad' }, t('needs_review')) : null),
       sel));
   }
