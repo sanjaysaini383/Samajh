@@ -1,0 +1,43 @@
+<!doctype html>
+<html lang="hi">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#1e1b4b">
+  <meta name="description" content="Samajh (समझ): turn any textbook chapter into a Lesson Pack in your language, with audio, practice and a doubt-solving tutor. Works offline on low-end phones.">
+  <title>Samajh (समझ) — textbooks that speak your language</title>
+  <link rel="manifest" href="/manifest.webmanifest">
+  <link rel="icon" type="image/png" sizes="32x32" href="/icons/favicon-32.png">
+  <link rel="apple-touch-icon" href="/icons/apple-touch-icon.png">
+  <link rel="stylesheet" href="/css/styles.css">
+</head>
+<body>
+  <a class="skip" href="#main" data-i18n="skip">Skip to content</a>
+
+  <header class="topbar" role="banner">
+    <a href="#/" class="brand" aria-label="Samajh home">
+      <img src="/icons/icon-192.png" width="36" height="36" alt="">
+      <span class="brand-name" data-i18n="app_name">Samajh</span>
+    </a>
+    <div class="topbar-tools" role="group" aria-label="Display settings">
+      <button id="btn-ui-lang" class="tool" type="button" aria-label="Toggle interface language">हि/EN</button>
+      <button id="btn-text-minus" class="tool" type="button" aria-label="Smaller text">A−</button>
+      <button id="btn-text-plus" class="tool" type="button" aria-label="Larger text">A+</button>
+      <button id="btn-contrast" class="tool" type="button" aria-pressed="false" aria-label="High contrast">◐</button>
+      <button id="btn-spacing" class="tool" type="button" aria-pressed="false" aria-label="Easy reading spacing">⇔</button>
+    </div>
+  </header>
+
+  <div id="banner" class="banner" role="status" aria-live="polite" hidden></div>
+
+  <main id="main" class="container" tabindex="-1"></main>
+
+  <footer class="footer">
+    <span>Samajh (समझ) · GHCI 27 Hackathon · Problem Statement 2: Accessible Learning</span>
+  </footer>
+
+  <div id="toast" class="toast" role="status" aria-live="polite" hidden></div>
+
+  <script type="module" src="/js/app.js"></script>
+</body>
+</html>
