@@ -71,8 +71,10 @@ class DropTokenOnce(MockProvider):
 
     async def structured(self, **kw):
         out = await super().structured(**kw)
+        if kw["schema"] is not AdaptOutput:
+            return out
         self.calls += 1
-        if kw["schema"] is AdaptOutput and (self.always or self.calls == 1):
+        if self.always or self.calls == 1:
             po = next((p for p in out.paragraphs if p.id == "P1"), None)
             if po and "[[K1]]" in po.r1_hindi:
                 po.r1_hindi = po.r1_hindi.replace("[[K1]]", "")
@@ -94,7 +96,7 @@ def test_failed_check_is_retried_once_and_marked_when_fixed(tmp_path, glossary):
     assert p1.checks.status == "retried" and p1.checks.attempts == 2 and p1.checks.failures == []
     assert "speed = distance / time" in p1.r1
     assert pack.stats.checks_ok_after_retry == 1 and pack.stats.needs_review == 0
-    assert provider.calls == 2
+    assert provider.calls == 2, "one adapt call plus one retry"
 
 
 def test_paragraph_failing_twice_is_kept_with_needs_review(tmp_path, glossary):

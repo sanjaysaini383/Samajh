@@ -82,6 +82,7 @@ def create_app(settings: Settings | None = None, store: Store | None = None) -> 
         app.state.settings = settings
         app.state.store = store
         app.state.provider = make_provider(settings)
+        app.state.review_provider = app.state.provider if settings.provider == "mock" else make_provider(settings, model=settings.review_model)
         app.state.glossaries = {code: Glossary.load(language=code) for code in LANGUAGES}
         app.state.tasks = set()
         if settings.provider == "mock":
@@ -101,7 +102,7 @@ def create_app(settings: Settings | None = None, store: Store | None = None) -> 
         task.add_done_callback(app.state.tasks.discard)
 
     def _run(pack_id: str, language: str) -> None:
-        _schedule(run_pipeline(pack_id, store, settings, provider=app.state.provider, glossary=app.state.glossaries[language]))
+        _schedule(run_pipeline(pack_id, store, settings, provider=app.state.provider, glossary=app.state.glossaries[language], review_provider=app.state.review_provider))
 
     async def _start_lesson(title: str, text: str, language: str) -> LessonPack:
         if language not in LANGUAGES:

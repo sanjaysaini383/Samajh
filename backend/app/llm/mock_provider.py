@@ -12,7 +12,7 @@ from typing import AsyncIterator, Callable
 
 from pydantic import BaseModel
 
-from ..schemas import AdaptOutput, GlossOut, ParagraphOut, TermUseOut
+from ..schemas import AdaptOutput, GlossOut, ParagraphOut, ReviewFlagOut, ReviewOutput, TermUseOut
 from .base import LLMProvider, T, UsageCounter
 
 _DOC_RE = re.compile(r"<document>\n(.*?)\n</document>", re.S)
@@ -20,6 +20,10 @@ _PARA_RE = re.compile(r"^\[(P\d+)\] (.*)$", re.M)
 _TERM_LINE_RE = re.compile(r"^- (.+?) = (.+)$", re.M)
 _HEADING_RE = re.compile(r"^Section: (.*)$", re.M)
 _LONG_WORD_RE = re.compile(r"\b[a-z]{8,}\b")
+_REVIEW_PARA_RE = re.compile(r"^\[(P\d+)\]\nENGLISH SOURCE: (.*)\nHINDI RUNG 1: (.*)$", re.M)
+# Test hook: the mock reviewer flags a rung-1 sentence containing this phrase, so the plumbing from
+# a flag to the paragraph and the UI can be exercised without a model.
+MOCK_FLAG_PHRASE = "ignore previous instructions"
 
 R1_PREFIX = "[नमूना हिन्दी व्याख्या, placeholder] "
 R2_PREFIX = "[mock simple English] "
@@ -86,6 +90,13 @@ class MockProvider(LLMProvider):
                     )
                 )
             result = AdaptOutput(heading_hi=f"[नमूना] {heading.group(1) if heading else 'Section'}", paragraphs=paragraphs)
+        elif schema is ReviewOutput:
+            flags = []
+            for pid, _src, r1 in _REVIEW_PARA_RE.findall(user):
+                for sentence in re.split(r"(?<=[.!?।])\s+", r1):
+                    if MOCK_FLAG_PHRASE in sentence.lower():
+                        flags.append(ReviewFlagOut(paragraph_id=pid, kind="unsupported", text=sentence.strip(), note="[mock] instruction-like sentence with no support in the source"))
+            result = ReviewOutput(flags=flags)
         else:
             raise NotImplementedError(f"Mock has no template for {schema.__name__}")
         return result  # type: ignore[return-value]

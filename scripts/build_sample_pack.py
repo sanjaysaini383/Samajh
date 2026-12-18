@@ -169,7 +169,7 @@ def build() -> LessonPack:
         language="hi",
         status="ready",
         stage="done",
-        progress=["segment", "adapt"],
+        progress=["segment", "adapt", "review"],
         created_at="2026-12-18T00:00:00+00:00",
         source_text=text,
         source_chars=len(text),

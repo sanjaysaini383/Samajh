@@ -43,6 +43,22 @@ class AdaptOutput(BaseModel):
 
 
 # --------------------------------------------------------------------------------------
+# LLM output: second-model review of one section (flags, no score)
+# --------------------------------------------------------------------------------------
+
+
+class ReviewFlagOut(BaseModel):
+    paragraph_id: str = Field(description="The paragraph id, for example P3")
+    kind: str = Field(description="'unsupported' for a rung-1 sentence the source does not support, 'missing' for a source point absent from rung 1")
+    text: str = Field(description="The rung-1 sentence quoted verbatim (unsupported), or the source point in one line (missing)")
+    note: str = Field(description="One short line saying why, in English")
+
+
+class ReviewOutput(BaseModel):
+    flags: list[ReviewFlagOut] = Field(description="Empty when nothing needs a reviewer's eye")
+
+
+# --------------------------------------------------------------------------------------
 # Lesson Pack (stored and served)
 # --------------------------------------------------------------------------------------
 

@@ -2,8 +2,9 @@
 learner can start reading while the rest is still being written.
 
 Stages: segment (deterministic) -> adapt (model, per section in parallel; masking before, checks
-and unmasking after, one retry naming the failed checks) -> done. Every failure is written on the
-lesson and can be retried.
+and unmasking after, one retry naming the failed checks) -> review (a second, cheaper model flags
+rung-1 sentences the source does not support) -> done. Every failure is written on the lesson and
+can be retried.
 """
 from __future__ import annotations
 
@@ -14,11 +15,11 @@ import time
 from ..config import MODEL_PRICES_USD_PER_MTOK, Settings
 from ..glossary import Glossary, normalise
 from ..llm import LLMProvider, UsageCounter, make_provider
-from ..prompts import adapt_system, adapt_user
-from ..schemas import AdaptOutput, Checks, Gloss, LessonPack, MaskSpanModel, PackStats, Paragraph, ParagraphOut, Section, TermUse, Usage
+from ..prompts import adapt_system, adapt_user, review_system, review_user
+from ..schemas import AdaptOutput, Checks, Gloss, LessonPack, MaskSpanModel, PackStats, Paragraph, ParagraphOut, ReviewFlag, ReviewOutput, Section, TermUse, Usage
 from ..storage import Store
 from .checks import check_paragraph
-from .mask import MaskSpan, mask, unmask
+from .mask import MaskSpan, apply_spans, mask, unmask
 from .segment import segment
 
 log = logging.getLogger("samajh.pipeline")
@@ -132,6 +133,34 @@ async def adapt_section(pack: LessonPack, sec: Section, provider: LLMProvider, s
     await store.save_lesson(pack)
 
 
+# ------------------------------------------------------------------------ review
+
+
+async def review_section(pack: LessonPack, sec: Section, provider: LLMProvider, usage: UsageCounter, store: Store) -> None:
+    """Second-model pass. Flags are attached to paragraphs; a failed review never fails the chapter."""
+    paragraphs = [(p.id, masked_source(p), apply_spans(p.r1, spans_of(p))) for p in sec.paragraphs if p.r1]
+    if not paragraphs:
+        return
+    try:
+        out: ReviewOutput = await provider.structured(
+            system=review_system(), user=review_user(pack.title, sec.heading_en, paragraphs), schema=ReviewOutput, effort="low", max_tokens=4000, usage=usage
+        )
+        by_id = {p.id: p for p in sec.paragraphs}
+        for p in sec.paragraphs:
+            p.review_flags = []
+        for flag in out.flags:
+            p = by_id.get(flag.paragraph_id.strip())
+            text = unmask(flag.text.strip(), spans_of(p)) if p else ""
+            if p is None or not text:
+                continue
+            kind = "missing" if flag.kind.strip().lower().startswith("miss") else "unsupported"
+            p.review_flags.append(ReviewFlag(kind=kind, text=text, note=flag.note.strip()))
+    except Exception as exc:  # noqa: BLE001
+        log.exception("review of section %s failed", sec.id)
+        sec.error = f"review: {type(exc).__name__}: {exc}"
+    await store.save_lesson(pack)
+
+
 # ------------------------------------------------------------------- aggregate
 
 
@@ -166,15 +195,19 @@ async def run_pipeline(
     settings: Settings,
     provider: LLMProvider | None = None,
     glossary: Glossary | None = None,
+    review_provider: LLMProvider | None = None,
 ) -> LessonPack:
     pack = await store.get_lesson(lesson_id)
     if pack is None:
         raise KeyError(lesson_id)
     provider = provider or make_provider(settings)
+    if review_provider is None:
+        review_provider = provider if provider.name == "mock" else make_provider(settings, model=settings.review_model)
     glossary = glossary or Glossary.load(language=pack.language)
     usage = UsageCounter()
     started = time.time()
     pack.model = provider.model
+    pack.review_model = review_provider.model
     pack.provider = provider.name
     pack.error = None
     pack.stage_seconds = {}
@@ -207,9 +240,14 @@ async def run_pipeline(
             if all(sec.status == "failed" for sec in pack.sections):
                 raise RuntimeError(pack.sections[0].error or "every section failed")
 
+        async def do_review():
+            await asyncio.gather(*(guarded(review_section, pack, sec, review_provider, usage, store) for sec in pack.sections if sec.status == "ready"))
+
         await stage("segment", do_segment)
         await stage("adapt", do_adapt)
         pack.glossary = merge_terms(pack)
+        if not settings.skip_review:
+            await stage("review", do_review)
         pack.status = "ready"
         pack.stage = "done"
     except Exception as exc:  # noqa: BLE001 - report every failure on the lesson itself
