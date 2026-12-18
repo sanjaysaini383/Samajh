@@ -1,4 +1,5 @@
-/* Thin client for the Samajh API. Every function throws an Error with a readable message. */
+/* Thin client for the Samajh API. Every function throws an Error with a readable message;
+   a network failure sets err.offline so callers can fall back to the device cache. */
 
 async function request(path, options = {}) {
   let resp;
@@ -21,39 +22,36 @@ async function request(path, options = {}) {
   return type.includes('application/json') ? resp.json() : resp.text();
 }
 
-const json = (method, body) => ({
-  method,
-  headers: { 'Content-Type': 'application/json' },
-  body: JSON.stringify(body),
-});
+const json = (method, body) => ({ method, headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
 
 export const api = {
   health: () => request('/api/health'),
   config: () => request('/api/config'),
   samples: () => request('/api/samples'),
+  glossary: (lang = 'hi') => request(`/api/glossary?lang=${encodeURIComponent(lang)}`),
   lessons: () => request('/api/lessons'),
   lesson: (id) => request(`/api/lessons/${encodeURIComponent(id)}`),
   createLesson: (payload) => request('/api/lessons', json('POST', payload)),
   deleteLesson: (id) => request(`/api/lessons/${encodeURIComponent(id)}`, { method: 'DELETE' }),
   retry: (id) => request(`/api/lessons/${encodeURIComponent(id)}/retry`, { method: 'POST' }),
-  submitResults: (id, payload) => request(`/api/lessons/${encodeURIComponent(id)}/results`, json('POST', payload)),
+  submitEvents: (id, payload) => request(`/api/lessons/${encodeURIComponent(id)}/events`, json('POST', payload)),
   report: (id) => request(`/api/lessons/${encodeURIComponent(id)}/report`),
-  globalReport: () => request('/api/report'),
+  reviews: (id) => request(`/api/lessons/${encodeURIComponent(id)}/reviews`),
+  addReview: (id, payload) => request(`/api/lessons/${encodeURIComponent(id)}/reviews`, json('POST', payload)),
 
-  upload(file, { language, reading_level, title = '' }) {
+  upload(file, { language = 'hi', title = '' }) {
     const form = new FormData();
     form.append('file', file, file.name);
     form.append('language', language);
-    form.append('reading_level', reading_level);
     form.append('title', title);
     return request('/api/lessons/upload', { method: 'POST', body: form });
   },
 
   /* Streams the tutor's answer. onDelta(chunk, fullTextSoFar) is called per chunk. */
-  async ask(id, { question, history }, onDelta) {
+  async ask(id, { question, history, paragraph_id = '', rung = 1, participant = '' }, onDelta) {
     let resp;
     try {
-      resp = await fetch(`/api/lessons/${encodeURIComponent(id)}/ask`, json('POST', { question, history }));
+      resp = await fetch(`/api/lessons/${encodeURIComponent(id)}/ask`, json('POST', { question, history, paragraph_id, rung, participant }));
     } catch (_) {
       const e = new Error('offline');
       e.offline = true;
