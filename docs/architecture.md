@@ -1,80 +1,111 @@
-# Samajh — Architecture
+# Architecture
 
-## 1. Goals that shaped the design
+Samajh is a FastAPI backend with a pipeline of model calls wrapped in deterministic code, and a no-framework web app that works offline. This document is the technical reference for the Round 2 prototype. Nothing here describes a feature that is not in the repository.
 
-| Goal | Design decision |
-|---|---|
-| Faithful to the textbook, never "creative" | Structured outputs with explicit fidelity rules; paragraph-aligned output; second-pass verifier; source always one tap away |
-| Keeps exam vocabulary | Prompt rule: technical terms stay in English, transliteration + meaning at first use; glossary merged per chapter |
-| Works on a low-end phone, offline | No-framework PWA (~60 KB of JS/CSS), Lesson Pack ≈ 50 KB JSON cached in IndexedDB, on-device TTS/STT |
-| Measurable | Study Mode generates matched before/after MCQ pairs and records accuracy, time and confidence |
-| Cheap enough for a state board | One generation per chapter (not per learner), cached system prompts, cheaper verifier model optional, Batch API for bulk |
-| Demoable and testable without keys | Provider interface with a deterministic mock; hand-checked Hindi reference pack seeded at startup |
+## 1. Data model
 
-## 2. Components
+A chapter becomes a **Lesson Pack** (`backend/app/schemas.py`, `LessonPack`), stored as one JSON document per lesson in SQLite.
 
 ```
-┌──────────────────────────── PWA (frontend/) ────────────────────────────┐
-│ app.js  routing, views, Study Mode, chat     speech.js  Web Speech TTS/STT │
-│ api.js  fetch + SSE client                   store.js   IndexedDB + prefs   │
-│ i18n.js UI strings (en, hi)                  sw.js      app-shell cache     │
-└───────────────────────────────┬─────────────────────────────────────────┘
-                                │ HTTPS / JSON / SSE
-┌───────────────────────────────▼───────────────── FastAPI (backend/app) ─┐
-│ main.py      routes, upload, background tasks, static hosting            │
-│ pipeline/    extract → segment → runner (adapt, verify, enrich, assess)  │
-│ tutor.py     context builder + streaming answer                           │
-│ llm/         LLMProvider interface: AnthropicProvider | MockProvider      │
-│ storage.py   SQLite: lessons(JSON doc), quiz_results(rows)                │
-└───────────────────────────────┬─────────────────────────────────────────┘
-                                │ anthropic SDK (messages.parse / stream)
-                         Claude Opus 5.5 (configurable)
+LessonPack
+  id, title, language (hi), status (queued|processing|ready|failed), stage, progress[], error
+  source_text, source_chars
+  sections[]                 Section: id S1.., heading_en, heading_hi, paragraphs[], status, error
+    paragraphs[]             Paragraph: id P1.. (chapter-wide), section_id, index
+      source                 the original paragraph
+      r1                     Hindi explanation, English terms kept beside Hindi forms
+      r2                     simplified English with Hindi glosses
+      terms[]                TermUse: en, hi, official (true if the pair is in the glossary file)
+      glosses[]              Gloss: word, hi (for R2)
+      masks[]                MaskSpan: token [[Kn]], text, kind
+      checks                 status (ok|retried|needs_review|failed), failures[], attempts
+      review_flags[]         ReviewFlag: kind (unsupported|missing), text, note
+  items[]                    Item: id I1.., section_id, concept, paragraph_ids[], depends_on,
+                             answer_index, en {stem, options[4], explanation}, hi {same shape},
+                             sibling {stem, options, explanation}, sibling_answer_index, problems[]
+  glossary[]                 every TermUse in the chapter, de-duplicated
+  stats                      paragraphs, checks_ok_first_try, checks_ok_after_retry, needs_review,
+                             review_flags, unofficial_terms, items
+  model, review_model, provider, usage (tokens, calls, estimated cost), stage_seconds, is_sample
 ```
 
-## 3. The pipeline, stage by stage
+Learner activity is row data, not part of the pack:
 
-1. **Extract.** PDF text via `pypdf`; TXT/MD decoded; photos transcribed by Claude vision (OCR prompt). `clean_text` de-hyphenates line breaks, drops page numbers and rebuilds paragraphs from line-broken PDF output using line-length heuristics.
-2. **Segment.** Headings are detected (short, no terminal punctuation, title-like). Sections are capped at ~350 words; oversized sections are split into parts, and the smallest adjacent sections are merged until the section budget (12) is met. Each section keeps its list of source paragraphs.
-3. **Adapt** (per section, parallel with a semaphore). One structured call returns `heading`, `adapted_paragraphs` (exactly one per source paragraph) and `key_terms`. If the paragraph counts differ, the call is retried once with an explicit reminder; alignment powers *Show English*.
-4. **Verify** (per section, parallel). A bilingual examiner prompt returns `fidelity` (0-1), `flagged_sentences` (quoted verbatim so the UI can highlight them), `missing_points`, `added_points`. Runs on `SAMAJH_VERIFY_MODEL`, which can be cheaper. Can be skipped.
-5. **Enrich** (whole chapter). Summary (5 bullets), worked examples, 5 MCQs with concept tags, 3 short questions. Questions must be answerable from the chapter alone.
-6. **Assess** (whole chapter). Five matched pairs: an English MCQ on the source and a target-language MCQ on the adaptation testing the same concept with a different surface form.
+```
+events    event_id (client id, unique per lesson), lesson_id, participant (code), phase
+          (placement|check|pilot|pilot_reading), concept, item_id, paragraph_id, lang (en|hi),
+          correct, ms, rung_before, rung_after, diagnosis (''|language|concept), arm
+          (''|samajh|english), ts (device time), created_at (server time)
+reviews   lesson_id, paragraph_id, rung (1|2), reviewer (code), verdict (ok|minor|wrong),
+          correction, created_at
+```
 
-The pack is saved after every stage and after every section, so the UI shows progress and the learner can start reading before the quiz is ready. Failures are written to the pack (`status=failed`, `error`) and can be retried.
+There is no table with a name, an email, a phone number or a device identifier.
 
-## 4. GenAI usage details
+## 2. Pipeline
 
-* **Model.** Default `claude-opus-5-5`; thinking left adaptive (the model default), depth controlled with `output_config.effort` (`medium` for adaptation and enrichment, `low` for the verifier and the tutor).
-* **Structured outputs.** `client.messages.parse(..., output_format=PydanticModel)`; the schema is validated server- and client-side. Schemas avoid constraints that structured outputs reject.
-* **Prompt caching.** The stable system prompt carries `cache_control`; per-call content lives in the user turn. For a 12-section chapter the adapt and verify system prompts are reused 12 times each.
-* **Refusals.** `stop_reason == "refusal"` is surfaced as `LLMRefusal` and reported on the lesson; nothing is silently retried on another model.
-* **Tutor.** Streamed with `messages.stream`; the system prompt contains the adapted sections (ids `S1..Sn`), the English source while a character budget allows, the summary, and the learner's recently-wrong concepts from the results table. The model is told to answer only from the chapter, cite `[Sn]`, and end with one check question.
-* **Costs.** Token usage is accumulated per pack and converted with a small price table; the estimate is shown in the UI. Typical: 14 calls, ~₹25-35 per 1,000-word chapter on Opus 5.5.
+`backend/app/pipeline/runner.py` runs four stages and saves the pack after each so the app can show sections as they finish.
 
-## 5. Data model
+| Stage | Code | Model | What it guarantees |
+|---|---|---|---|
+| segment | `segment.py`, `build_sections` | none | sections of about 350 words with headings; paragraph ids and mask tokens numbered across the chapter |
+| mask | `mask.py` | none | equations (`2H2 + O2 → 2H2O`), physics equations (`v = u + at`, `speed = distance / time`), scientific notation, quantities with units (`20 m/s`), formulae (`H2O`), standalone units and symbols become `[[Kn]]`; `unmask` restores them verbatim; `apply_spans` is the inverse used on hand-written text |
+| adapt | `runner.adapt_section`, prompts `adapt_system`/`adapt_user` | Opus 5.5, structured output `AdaptOutput` | one call per section with the section's glossary terms injected; R1 and R2 per paragraph plus the terms and glosses used |
+| check | `checks.py`, `check_paragraph` | none | see section 3; one retry per section with the failures named; the better attempt per paragraph is kept |
+| review | `runner.review_section`, prompts `review_*` | Haiku 5.5 at low effort, `ReviewOutput` | flags of kind `unsupported` or `missing` attached to the paragraph; a failure here is recorded on the section and does not fail the chapter |
+| items | `runner.items_section`, `items.py` | Opus 5.5, `ItemsOutput` | per section: concept, English item, Hindi twin with the same options and key, sibling item, `depends_on`; hard failures (option count, duplicate options, key out of range) reject the item; soft problems (paragraph outside the section, prerequisite not earlier) are repaired and noted in `problems` |
 
-`LessonPack` (stored as one JSON document): metadata (language, level, status, stage, progress, model, usage) + `source_text` + `sections[]` (`heading_en`, `heading`, `source_paragraphs[]`, `adapted_paragraphs[]`, `key_terms[]`, `fidelity`, flags) + `summary[]`, `examples[]`, `practice_mcqs[]`, `practice_short[]`, `glossary[]`, `study_pairs[]`.
+The masked text is what the model sees; checks run on the masked model output; unmasking happens last. A term that appears only inside a masked span is restored with it and is not demanded in the prose.
 
-`quiz_results` (rows): `attempt_id, lesson_id, participant, mode(before|after|practice), question_id, concept, correct, time_ms, confidence, created_at`. The before/after report is a `GROUP BY mode` over these rows; `weak_concepts` is the set of concepts with a wrong answer, newest first.
+## 3. Deterministic checks
 
-## 6. Offline and low-end devices
+`check_paragraph(source, source_masked, spans, r1_masked, r2_masked, glossary)` returns a list of failure strings. Empty means pass.
 
-* App shell cached by the service worker (stale-while-revalidate); API calls are network-only and the app falls back to IndexedDB for packs.
-* A pack is saved to IndexedDB the first time it is opened in `ready` state; the list view merges server and offline packs and marks what is saved.
-* Audio uses `speechSynthesis` with the language's BCP-47 tag (`hi-IN`), sentence-chunked for reliability; voice input uses `SpeechRecognition` where available. Both are free and run on the device. Languages without an on-device voice can use a server TTS provider (Bhashini / Sarvam) behind the same interface.
-* No framework, no build step, system fonts (Android ships Noto Sans Devanagari). Text size, contrast and spacing are user-adjustable and persisted.
+| Check | R1 | R2 |
+|---|---|---|
+| every `[[Kn]]` token exactly once | yes | yes |
+| every number in the source present | yes | yes |
+| glossary term present as its Hindi form (English term kept) | yes | term kept in English |
+| length ratio to the source | 0.8 to 2.2 | 0.6 to 1.4 |
+| script | at least 15 Devanagari characters | at most 10% Devanagari letters |
+| not empty | yes | yes |
 
-## 7. Security and privacy
+Failures are human-readable (`r1: token [[K1]] appears 0 times, expected exactly once`) because they go back into the retry prompt and are shown to teachers.
 
-* No accounts, no names; an optional anonymous participant code (≤12 chars) for the pilot.
-* Uploads are capped at 10 MB and chapter text at 80k characters; file types are whitelisted; image OCR goes through the model, not through a shell tool.
-* API keys live only in `backend/.env` (git-ignored) or the `ant auth` profile; the frontend never sees them.
-* CORS is open for the prototype; lock it to the deployed origin in production.
+## 4. Glossary
 
-## 8. Scaling path
+`backend/glossary/hi.csv`: `en, hi, source, status, notes`. 140 rows entered from NCERT Hindi-edition usage, each with the chapter it was taken from; status `curated` until a subject teacher verifies a row. `Glossary.find` matches the longest term first, case-insensitively, tolerating plurals and hyphen or space variation; `terms_in` gives the distinct terms of a text in order of first appearance. Pairs the model proposes that are not in the file are stored with `official = false` and marked in the UI.
 
-1. **Generate once, serve many.** A syllabus (say NCERT Class 9-12 Science, Hindi) is ~150 chapters ≈ ₹5k of one-time generation; packs are static JSON that a CDN or a school's local server can serve to every learner at no inference cost. Only the tutor needs live inference, at `low` effort.
-2. **Batch API** for bulk generation at 50% cost; **Haiku 5.5** for the verifier and tutor if budgets are tight.
-3. **Storage.** SQLite is enough for a pilot; the `Store` class is the single seam to swap in Postgres.
-4. **Stateless API** behind a load balancer; background tasks move to a queue (e.g. Redis/RQ) when there are many simultaneous uploads.
-5. **Teacher review mode.** Flagged sentences become a review queue; an approved pack is frozen and distributed to a class.
+## 5. Model calls
+
+`backend/app/llm/anthropic_provider.py` uses the official SDK: `client.messages.parse` with a Pydantic schema for every pipeline call, `output_config={"effort": ...}` (adaptation and items at the configured effort, review and tutor at low), a cached system block, streaming for the tutor, and `stop_reason == "refusal"` surfaced as `LLMRefusal` so a refused section is marked rather than silently empty. `mock_provider.py` implements the same interface deterministically: it parses the prompt, returns placeholder rungs that satisfy the checks, and flags a sentence only when it contains a documented test phrase. The test suite forces the mock provider.
+
+## 6. Learner loop (client)
+
+`frontend/js/learner.js` is pure: placement thresholds, rung transitions, diagnosis, option order, progress rows. `check.js`, `placement.js` and `progress.js` only draw. State per lesson and participant code is in IndexedDB (`session.js`, `store.js`): placement result, rung per paragraph, manual overrides, concept records. Each answer is an event written to IndexedDB first (`events.js`) and sent in batches; the server ignores an event id it has already stored, so a retry after a lost response never double-counts.
+
+```
+placement (5 EN items)  0-2 -> R1, 3 -> R2, 4-5 -> R3   (skippable; per-paragraph override later)
+check, per concept:
+  EN item   right -> rung + 1 (cap 3)             event lang=en
+            wrong -> HI twin                      event lang=en
+  HI twin   right -> language gap -> glossed stems -> sibling EN item   event lang=hi, diagnosis=language
+            wrong -> concept gap  -> R1 of paragraph + prerequisite -> same item again
+                                                   event lang=hi, diagnosis=concept, rung -> 1
+  sibling   right -> rung + 1; wrong -> stay
+  re-ask    right -> concept cleared, rung stays 1 for this reading; wrong -> stays open
+```
+
+## 7. Web app
+
+Vanilla JavaScript modules, hash routes, DOM built with a small `el()` helper, no innerHTML from model text. Tabs: Read, Check, Progress, Terms, Ask, Review; hidden routes `place` and `pilot`. The service worker caches the shell (stale-while-revalidate); API calls are network only. Ready packs are saved to IndexedDB on first load so the chapter, the check and the progress map work offline; the tutor and syncing need a connection. Accessibility: 40 px targets, text size, high contrast and wide spacing toggles, `lang` attributes per rung for screen readers and on-device text-to-speech, `aria-live` feedback.
+
+## 8. Tests
+
+- `backend/tests`: masking round trips on 36 spans from both sample chapters, glossary loading and matching, segmentation, every named check failure, retry and needs_review paths with a provider that drops a token, item validation and repair, the full mock pipeline, the API including events idempotency, reports, reviews and glossary.
+- `frontend/tests`: the learner loop transitions and the span highlighter (`node --test`).
+- `scripts/screenshot.mjs`: headless Chrome with console capture, used as the UI smoke test.
+
+## 9. Deployment shape
+
+One process serves the API and the static app. Chapters are generated once and read many times, so a school can run the server on a laptop, generate its syllabus, and serve the packs on the LAN; the packs are plain JSON and could be served statically. Scaling the generation side is a queue in front of the same pipeline; nothing in the pack format depends on the server.

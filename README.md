@@ -1,152 +1,189 @@
-# Samajh (समझ) — textbooks that speak your language
+# Samajh (समझ)
 
-**GHCI 27 Hackathon · Problem Statement 2: Accessible Learning · Human-Centered AI: Solving for Scale, Solving for All**
+**GHCI 27 Hackathon · Problem Statement 2: Accessible Learning · Round 2 prototype**
 
-Samajh turns any textbook chapter into a **Lesson Pack** in the learner's own language, at the right reading level: a faithful rewrite with the English exam vocabulary preserved, a summary, worked examples, practice questions, a glossary with transliteration, one-tap audio, and a doubt-solving tutor that answers only from the chapter. It is a lightweight web app that works offline on a low-end Android phone, and it measures its own impact with a built-in before/after comprehension test.
+Samajh takes an English science chapter and gives a student from a Hindi-medium school three rungs for every paragraph: a Hindi explanation that keeps the English terms, a simplified English version with Hindi glosses, and the original. Equations, formulae and quantities are masked before any model call and restored verbatim, so they are identical on every rung. A bilingual check tells a language gap (right in Hindi, wrong in English) from a concept gap (wrong in both), and moves each paragraph up a rung as the student clears it.
 
-| Home | Read | Practice | Ask |
+Samajh helps a student understand what they used to need translated. The product exists to make itself unnecessary.
+
+| Home | Read: three rungs | Check: diagnosis | Progress map |
 |---|---|---|---|
-| ![Home](docs/screenshots/home.png) | ![Read](docs/screenshots/read.png) | ![Practice](docs/screenshots/practice.png) | ![Ask](docs/screenshots/ask.png) |
+| ![Home](docs/screenshots/home.png) | ![Read](docs/screenshots/read.png) | ![Check](docs/screenshots/check.png) | ![Progress](docs/screenshots/progress.png) |
+
+## Status, honestly
+
+- Working end to end against a **mock provider** (no network): pipeline, checks, items, reader, check loop, placement, progress map, tutor, teacher review, pilot runner, events, reports.
+- The bundled chapter *Chemical Reactions and Equations* is **hand-authored**: its Hindi rungs, items and terms were written by us and pass the same deterministic checks the pipeline applies to model output. It is labelled "reference" in the app.
+- **Real generation with Claude has not been run yet** on this machine; it needs credentials (below). Numbers for cost and wall time are therefore estimates from list prices, not measurements.
+- **The pilot has not been run.** The protocol and the pre-registered primary outcome are in [docs/evaluation_plan.md](docs/evaluation_plan.md). No learning results are claimed anywhere in this repository.
+- Glossary rows are marked `curated` (entered by us from NCERT Hindi-edition usage, still to be verified by a subject teacher), not `verified`.
 
 ## The learner and the barrier
 
-Fewer than one in four Indian school students study in English medium, yet almost every science and engineering textbook beyond Class 10 is English-only. Our learner is the **first-generation student from a Hindi-medium school** entering an English-medium Class 11, 12 or first-year college course. The barrier is **dense English course material with nobody at home to ask**.
+A student who finished Class 10 in a Hindi-medium school and is now in a Class 11 science stream, or a first-year college course, where the textbook and the exam are in English. The NCERT Hindi editions exist; translation is not the missing piece. What is missing is a way to get from the Hindi explanation to the English page the exam will quote, with the technical vocabulary intact and the equations untouched.
 
-Samajh is built for that learner first. The same pipeline serves any scheduled Indian language; Hindi is the tested language, Kannada is next.
+## What Samajh does
 
-## What is in the box
+**Three rungs per paragraph.** R1 is a Hindi explanation that keeps every exam term in English beside its NCERT Hindi form (`chemical reaction (रासायनिक अभिक्रिया)`). R2 is simplified English with Hindi glosses for hard everyday words. R3 is the original. The learner reads at their rung and can switch any paragraph by hand.
 
-- **Faithful adaptation, not translation.** Every technical term stays in English (students are examined on it) with the Hindi transliteration and meaning at first use. Formulae, numbers and units are kept exactly. Each adapted paragraph is aligned to its English source paragraph, so the learner can tap *Show English* at any point.
-- **Verifier.** A second pass compares each section against the source, scores fidelity and flags sentences that lost or added meaning. Flags are shown to the learner, not hidden.
-- **Study aids.** Five-point summary, worked examples, five MCQs with explanations, three short-answer questions, glossary.
-- **Poochho (ask).** A tutor grounded in the chapter, with `[S2]`-style citations that jump to the section, voice input, and read-aloud. It re-explains the concepts the learner got wrong in practice.
-- **Study Mode.** Matched before/after quizzes (English original vs Samajh version) that record accuracy, time per question and self-rated confidence, anonymously, with a CSV export for the pilot.
-- **Accessible by default.** Large tap targets, adjustable text size, high-contrast and easy-reading modes, keyboard and screen-reader friendly, on-device text-to-speech and speech-to-text.
-- **Offline and light.** A Lesson Pack is about 50 KB of JSON. The PWA caches the app shell and saved packs, so reading, audio and practice keep working without a connection.
+**Masking as a hard guarantee.** Chemical equations, physics equations, formulae, quantities with units and standalone symbols are replaced by `[[K7]]` tokens before the model sees the text and restored after. A rung that does not contain every token exactly once fails a check.
+
+**Curated terminology, injected, not guessed.** `backend/glossary/hi.csv` holds 140 English terms with the Hindi forms used in the NCERT Hindi editions, each with a source. Terms found in a section go into the prompt; a term the model proposes that is not in the file is stored and shown as *unofficial*.
+
+**Deterministic checks before trust.** Tokens present exactly once, every number from the source present, glossary terms rendered as required, R2 keeps terms in English, length ratios (R1 0.8 to 2.2 times the source, R2 0.6 to 1.4), R1 in Devanagari, R2 in English. One retry with the failures named; then the paragraph is marked *needs review* and shown with its failures, never hidden.
+
+**Flags, not a score.** A second, cheaper model reads each R1 against the source and flags sentences the source does not support, or points it leaves out. The flags are shown under the paragraph.
+
+**Bilingual check items.** Per concept: an English item, its Hindi twin (same options, same key), a sibling English item, and the paragraph the concept depends on.
+
+**The check loop.** English right: the paragraph climbs a rung. English wrong: the Hindi twin. Hindi right: language gap, the two stems side by side with the terms, then the sibling item. Hindi wrong: concept gap, R1 of the paragraph and of its prerequisite, then the same item again.
+
+**Placement and progress.** Five English items set the starting rung (0 to 2 right: rung 1; 3: rung 2; 4 or 5: rung 3). The progress map shows every paragraph's rung and the gaps found on it, with a manual override the loop then respects.
+
+**Ask about this paragraph.** A tutor that answers only from the chapter, at the learner's rung, citing `[P4]`; it knows which concepts the learner recently missed.
+
+**Teacher review.** Every generated rung can be marked ok, minor or wrong with a correction; the latest verdict per paragraph is the correction rate we will report.
+
+**Pilot runner.** Participant code, arm (Samajh or original English), section, timed reading, then teacher-written items pasted as text. Answers are events with the arm recorded; `scripts/pilot_report.py` does the paired analysis.
+
+**Offline on a phone.** No framework, no build step. The shell is cached by a service worker, ready chapters and learner state live in IndexedDB, answers queue on the device and sync when a connection returns.
 
 ## Quick start
 
-Prerequisites: Python 3.11+ and a modern browser. No Node build step is needed.
+Prerequisites: Python 3.11 or newer, a modern browser. Node is needed only for the UI tests and screenshots.
 
 ```bash
-git clone <this repo> samajh && cd samajh/backend
+git clone https://github.com/sanjaysaini383/Samajh.git && cd Samajh/backend
 python -m venv .venv
 # Windows: .venv\Scripts\activate     macOS/Linux: source .venv/bin/activate
 pip install -r requirements.txt
-cp .env.example .env                # optional: edit model, limits
+cp .env.example .env
 uvicorn app.main:app --reload --port 8000
 ```
 
-Open http://localhost:8000. The hand-checked Hindi sample lesson works immediately, with no API key.
+Open http://localhost:8000. The reference chapter opens without any credentials.
 
-**Real generation needs Claude credentials.** Either sign in once with the browser flow (no key to manage):
+**Real generation needs Claude credentials.** Sign in once with the browser flow and set the provider:
 
 ```bash
-ant auth login            # then set LLM_PROVIDER=anthropic in backend/.env
+ant auth login            # then LLM_PROVIDER=anthropic in backend/.env
 ```
 
-or put an API key in `backend/.env` as `ANTHROPIC_API_KEY=...`. Without either, the server runs in **demo mode** (`LLM_PROVIDER=mock`) and new lessons get clearly labelled placeholder content.
+or put an API key in `backend/.env` as `ANTHROPIC_API_KEY=...`. Without either, the server runs in **demo mode** (`LLM_PROVIDER=mock`): new chapters get clearly labelled placeholder rungs so every screen can still be exercised.
 
-To try it on a phone on the same Wi-Fi, run with `--host 0.0.0.0` and open `http://<your-laptop-ip>:8000`. Install it from the browser menu ("Add to Home screen").
+On a phone on the same Wi-Fi: run with `--host 0.0.0.0`, open `http://<laptop-ip>:8000`, add to home screen.
 
 ## How it works
 
 ```
 chapter (PDF / text / photo)
-   │  extract (pypdf, or Claude vision for photos)
+   │  extract (pypdf; Claude vision for a photo)
    ▼
-segment ─► sections of ≤350 words, headings detected
+segment  sections of about 350 words, headings kept; paragraphs numbered P1..Pn chapter-wide
    │
-   ├─► adapt   (per section, parallel)  Claude structured output: heading, paragraphs 1:1, key terms
-   ├─► verify  (per section, parallel)  bilingual examiner: fidelity 0-1, flagged / missing / added
-   ├─► enrich  (whole chapter)          summary, worked examples, MCQs, short questions
-   └─► assess  (whole chapter)          five matched before/after MCQ pairs
+mask     equations, formulae, quantities, symbols -> [[K1]]..[[Kn]]        deterministic
+   │
+adapt    per section, one structured call: R1 Hindi + R2 simple English    Claude Opus 5.5
+   │     glossary terms for the section injected into the prompt
+check    tokens, numbers, terms, length, script -> retry once -> needs_review   deterministic
+   │
+review   per section: unsupported / missing sentences in R1 -> flags        Claude Haiku 5.5
+   │
+items    per section: EN item + HI twin + sibling + depends_on              Claude Opus 5.5
+   │     validated: 4 distinct options, key in range, prerequisite earlier  deterministic
    ▼
-Lesson Pack (JSON) ─► SQLite ─► API ─► PWA (IndexedDB cache) ─► learner
-                                      └─► tutor (streamed, grounded in the pack, weak concepts injected)
+Lesson Pack (JSON) -> SQLite -> API -> PWA (IndexedDB) -> learner
+                                   └-> tutor (streamed, chapter-grounded, cites [Pn])
+learner answers -> events (device first) -> /api/lessons/{id}/events -> reports, CSV
 ```
 
-Every model call uses the official Anthropic SDK with **structured outputs** (`messages.parse` + Pydantic), adaptive thinking at a tuned `effort`, and a cached system prompt. Stage-by-stage progress is saved, so sections appear in the app while the rest is still being written. See [docs/architecture.md](docs/architecture.md).
+Model calls use the official Anthropic SDK with structured outputs (`messages.parse` with Pydantic schemas), adaptive thinking at a configurable effort, a cached system prompt, and explicit handling of refusals. The provider is an interface; the mock implementation is deterministic and drives the test suite. See [docs/architecture.md](docs/architecture.md).
 
 ## Measuring before and after
 
-Study Mode is the measurement instrument and ships inside the product. The protocol, metrics, sample size and analysis plan are in [docs/evaluation_plan.md](docs/evaluation_plan.md). Two helper scripts:
+The pre-registered primary outcome is **accuracy on teacher-written English items after reading with Samajh versus after reading the original English, paired within participant** (two sections per participant, order counterbalanced). Secondary: reading time. Descriptive: language versus concept diagnoses, rung reached per paragraph, teacher review counts. The full protocol is in [docs/evaluation_plan.md](docs/evaluation_plan.md). The pilot has not been run; this section will carry the numbers when it has.
 
 ```bash
-# Fidelity of a generated Hindi pack against a reference Hindi text (e.g. the official NCERT Hindi edition)
-backend/.venv/Scripts/python scripts/eval_fidelity.py --lesson <id> --reference path/to/reference_hi.txt
-
-# Before/after report from the pilot results (paired by participant code)
+# Paired report from the events table (or a CSV from GET /api/report.csv)
 backend/.venv/Scripts/python scripts/pilot_report.py --db backend/data/samajh.db
+
+# chrF of generated R1 against a reference Hindi text, paragraph-aligned (needs sacrebleu)
+backend/.venv/Scripts/python scripts/eval_fidelity.py --lesson <id> --reference reference_hi.txt
 ```
 
 ## Project layout
 
 ```
 backend/app/
-  main.py          FastAPI app: lessons, upload, tutor (SSE), results, report; serves the PWA
-  config.py        settings, languages, reading levels, prices
-  schemas.py       Pydantic models: LLM outputs + Lesson Pack + API
-  prompts.py       all prompts (adapt, verify, enrich, assess, tutor, OCR)
+  main.py          FastAPI: lessons, upload, tutor (SSE), events, reports, reviews, glossary; serves the PWA
+  config.py        settings, languages, prices
+  schemas.py       Pydantic: model outputs, Lesson Pack, API requests
+  prompts.py       adapt, review, items, tutor, OCR prompts
+  glossary.py      the term file: load, match, prompt lines
   llm/             provider interface, Anthropic provider, deterministic mock
-  pipeline/        extract, segment, runner (orchestration)
-  storage.py       SQLite (aiosqlite): lessons as JSON, quiz results as rows
-  tutor.py         grounded chat context builder + streaming
-backend/sample_data/   two original sample chapters + the hand-checked Hindi reference pack
-backend/tests/         pytest suite (runs fully offline with the mock provider)
-frontend/              PWA: index.html, css/, js/ (app, api, store, i18n, speech), sw.js, manifest
-scripts/               build_sample_pack.py, eval_fidelity.py, pilot_report.py, screenshot.mjs
-docs/                  architecture, evaluation plan, responsible AI, screenshots
-submissions/           Round 1 text (≤500 words), Round 2 kit (deck outline, demo script, checklist)
+  pipeline/        extract, segment, mask, checks, items, runner
+  storage.py       SQLite: lessons as JSON, events and reviews as rows
+  tutor.py         chapter-grounded context at a rung, streaming
+backend/glossary/        hi.csv (140 terms with sources) and its README
+backend/sample_data/     two original sample chapters, the hand-authored reference pack
+backend/tests/           pytest, fully offline with the mock provider
+frontend/                PWA: js/ (app, session, reader, check, learner, placement, progress, pilot, ask, teacher, events, store, api, i18n, speech), css/, sw.js
+frontend/tests/          node --test: learner loop and span highlighting
+scripts/                 build_sample_pack.py, pilot_report.py, eval_fidelity.py, screenshot.mjs
+docs/                    architecture, evaluation plan, responsible AI, screenshots
+submissions/             Round 1 text and PDF, Round 2 blueprint and kit
 ```
 
 ## API
 
 | Method | Path | Purpose |
 |---|---|---|
-| GET | `/api/health`, `/api/config`, `/api/samples` | status, languages/levels, bundled chapters |
-| POST | `/api/lessons` | create from `text` or `sample_id` → `202 {id}` |
-| POST | `/api/lessons/upload` | multipart PDF/TXT/MD/image → `202 {id}` |
-| GET | `/api/lessons`, `/api/lessons/{id}` | list, full Lesson Pack (poll while `processing`) |
-| POST | `/api/lessons/{id}/retry`, DELETE `/api/lessons/{id}` | re-run, remove |
-| POST | `/api/lessons/{id}/ask` | tutor, Server-Sent Events `{delta}` … `{done, usage}` |
-| POST | `/api/lessons/{id}/results` | quiz attempt (`before` / `after` / `practice`) |
-| GET | `/api/lessons/{id}/report`, `/api/report`, `/api/report.csv` | before/after aggregates, export |
+| GET | `/api/health`, `/api/config`, `/api/samples`, `/api/glossary?lang=hi` | status, settings, bundled chapters, term file |
+| POST | `/api/lessons` | create from `text` or `sample_id`; `202 {id}` |
+| POST | `/api/lessons/upload` | multipart PDF/TXT/MD/image; the bytes are not stored |
+| GET | `/api/lessons`, `/api/lessons/{id}` | list; full Lesson Pack (poll while `processing`) |
+| POST / DELETE | `/api/lessons/{id}/retry`, `/api/lessons/{id}` | re-run; remove with its events and reviews |
+| POST | `/api/lessons/{id}/ask` | tutor, Server-Sent Events `{delta}` then `{done, usage}` |
+| POST | `/api/lessons/{id}/events` | batch of learner events; idempotent by event id |
+| GET | `/api/lessons/{id}/report`, `/api/report`, `/api/report.csv` | accuracy per language, diagnoses, rungs, arms; CSV export |
+| POST / GET | `/api/lessons/{id}/reviews` | teacher verdicts per paragraph and rung; latest counted |
 
 ## Configuration
 
 | Variable | Default | Meaning |
 |---|---|---|
-| `ANTHROPIC_API_KEY` | – | API key (or use `ant auth login` + `LLM_PROVIDER=anthropic`) |
-| `LLM_PROVIDER` | `anthropic` if credentials else `mock` | `anthropic` or `mock` |
-| `SAMAJH_MODEL` | `claude-opus-5-5` | adaptation, enrichment, tutor. `claude-sonnet-5-5` / `claude-haiku-5-5` are cheaper |
-| `SAMAJH_VERIFY_MODEL` | same as model | the fidelity verifier |
-| `SAMAJH_EFFORT` | `medium` | adaptation effort: `low` / `medium` / `high` |
-| `SAMAJH_MAX_CONCURRENCY` | `3` | parallel section calls |
+| `ANTHROPIC_API_KEY` | – | API key, or sign in with `ant auth login` and set `LLM_PROVIDER=anthropic` |
+| `LLM_PROVIDER` | `anthropic` if credentials, else `mock` | `anthropic` or `mock` |
+| `SAMAJH_MODEL` | `claude-opus-5-5` | adaptation, items, tutor, photo OCR |
+| `SAMAJH_REVIEW_MODEL` | `claude-haiku-5-5` | the review pass |
+| `SAMAJH_EFFORT` | `high` | adaptation and items effort (`low`, `medium`, `high`) |
+| `SAMAJH_MAX_CONCURRENCY` | `4` | parallel section calls |
 | `SAMAJH_MAX_SECTIONS` | `12` | section budget per chapter |
-| `SAMAJH_SKIP_VERIFY` | `false` | skip the verifier (faster, cheaper) |
+| `SAMAJH_SKIP_REVIEW` | `false` | skip the second-model pass |
+| `SAMAJH_USD_TO_INR` | `85` | for the cost estimate shown per lesson |
 | `SAMAJH_DB_PATH` | `data/samajh.db` | SQLite file |
 
-Cost at the defaults is roughly ₹25-35 per 1,000-word chapter on Claude Opus 5.5 (shown in the app per lesson); under ₹2 on Haiku 5.5. Pre-generating a syllabus once and serving the packs as static JSON brings the per-learner cost to near zero.
+The app shows an estimated cost per chapter computed from token usage and list prices. We have not measured a real run yet. A chapter is generated once and served to every learner from the stored pack, so the per-learner cost is the serving cost.
 
 ## Tests
 
 ```bash
-cd backend && .venv/Scripts/python -m pytest      # 15 tests, no network, ~2 s
-node scripts/screenshot.mjs http://localhost:8000/ shot.png   # UI smoke test + screenshot, prints console errors
+cd backend && .venv/Scripts/python -m pytest -q        # backend: pipeline, checks, items, mask, glossary, API; no network
+npm test                                                # UI logic: learner loop, span highlighting
+node scripts/screenshot.mjs http://localhost:8000/ shot.png   # headless Chrome smoke test, prints console errors
 ```
 
 ## Responsible AI and privacy
 
-No learner identity is collected (an optional anonymous participant code only). Chapter text is processed transiently through the API and is not used for training. Every adapted paragraph links to its source, the verifier flags doubtful sentences, the tutor cites sections and says when a question is outside the chapter, and model refusals are reported rather than papered over. Details, limitations and the teacher-review workflow: [docs/responsible_ai.md](docs/responsible_ai.md).
+No learner identity is collected; the participant field is a code handed out on paper. Uploaded files are read once and not stored. Every rung links to its source paragraph, equations cannot be altered by the model, failed checks and second-model flags are shown rather than hidden, the tutor cites paragraphs and says when a question is outside the chapter, and a model refusal is reported as such. Details and limitations: [docs/responsible_ai.md](docs/responsible_ai.md).
 
-## Roadmap
+## Next
 
-1. Pilot with 30 Hindi-medium learners on NCERT Class 10 Science (17 Dec – 1 Jan), publish the before/after numbers.
-2. Kannada pack for the Bengaluru finale; Bhashini / Sarvam voices for languages without on-device TTS.
-3. Teacher review mode: approve a pack once, serve it to a whole class from a static bundle.
-4. Diagram descriptions for blind and low-vision learners (Claude vision on figure crops).
+1. Run real generation on two NCERT Class 11 chapters with credentials, have a subject teacher review every paragraph, and record the counts.
+2. Run the pilot as pre-registered and publish the paired numbers, whatever they are.
+3. Verify the glossary rows against the NCERT Hindi editions (status `curated` to `verified`).
+4. Kannada: needs a term file anchored to the Karnataka textbooks before anything else.
 
 ## License
 
-MIT. Sample chapters are original text written for this project in the style of school textbooks; NCERT material used in evaluation stays with its copyright holder.
+MIT. The two sample chapters are original text written for this project in the style of a school textbook. NCERT material used in evaluation stays with its copyright holder.

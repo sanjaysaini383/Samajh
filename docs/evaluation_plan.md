@@ -1,59 +1,72 @@
-# Evaluation plan: before and after
+# Evaluation plan
 
-The problem statement asks for one learner group, one barrier, real course material in an Indian language, and a measurable before-and-after. This is how Samajh measures.
+The problem statement asks for one learner group, one barrier, real course material in an Indian language, and a measurable before and after. This is the protocol. It was written before any pilot session; the pilot has not been run as of the Round 2 submission, and no result is claimed anywhere in the repository.
 
-## 1. What we measure
+## 1. Pre-registered primary outcome
 
-| Dimension | Metric | Instrument | Target |
-|---|---|---|---|
-| Comprehension | Accuracy on 5 matched MCQs, before (English source) vs after (Samajh Hindi) | Study Mode in the app | +20 percentage points mean gain |
-| Effort | Mean seconds per question, before vs after | Study Mode timer | ≥25% faster |
-| Confidence | Self-rating 1-5 after each part | Study Mode slider | +1 point |
-| Fidelity | chrF of generated Hindi vs reference Hindi (NCERT Hindi edition); verifier fidelity score; teacher rubric | `scripts/eval_fidelity.py`, verifier, review form | chrF ≥ 45 on aligned paragraphs; verifier ≥ 0.9; zero factual errors after review |
-| Access | Minutes from upload to a usable Hindi chapter; cost per chapter | Pack `usage` field | < 3 min; < ₹35 |
+**Accuracy on teacher-written English multiple-choice items after reading a section with Samajh, versus after reading the same kind of section as the original English text, paired within participant.**
 
-## 2. Materials
+Each participant reads two sections of comparable length and difficulty from the same chapter, one in each arm, order counterbalanced, and answers the teacher's items for both. The statistic is the mean within-participant difference in accuracy (Samajh minus English), with a 95% confidence interval and a paired t-test (`scripts/pilot_report.py`). We report the number, the interval and the n, whatever they are.
 
-* NCERT Class 10 Science: Ch. 1 *Chemical Reactions and Equations*, Ch. 2 *Acids, Bases and Salts* (English PDFs from ncert.nic.in; the official Hindi editions as references).
-* NCERT Class 11 Physics Ch. 3 *Motion in a Straight Line* and Chemistry Ch. 1 for the exam-level setting.
-* Each chapter is processed once at `standard` level; the resulting packs are frozen for the study (so every participant sees identical material).
+The items are written by a subject teacher from the original English text, not generated, and not shown to the model. They test the concept in English, because that is what the exam does.
 
-## 3. Participants
+## 2. Secondary and descriptive outcomes
 
-30 learners who completed Class 10 in a Hindi-medium school and are now in Class 11/12 or first-year college in an English-medium stream. Recruitment through one college and one NGO coaching centre; participation is voluntary, anonymous (participant code only), and takes about 25 minutes. Minors participate with guardian consent.
+| Outcome | Instrument | Analysis |
+|---|---|---|
+| Reading time per section, by arm | pilot runner timer (`pilot_reading` events) | paired difference, same method |
+| Language versus concept diagnoses | check loop events (`diagnosis` field) | counts per concept and per participant; descriptive |
+| Rung reached per paragraph | `rung_after` on the latest event per paragraph | distribution; descriptive |
+| Placement scores | `placement` events | distribution; descriptive |
+| Correction rate of generated text | teacher review verdicts (`reviews` table) | share of paragraphs marked ok / minor / wrong, latest verdict per paragraph and rung |
+| Deterministic check pass rate | pack `stats` | first-try, after-retry, needs_review per chapter |
+| Cost and wall time per chapter | pack `usage` and `stage_seconds` | reported as measured on the pilot chapters |
+| Delayed vocabulary recall (if time allows) | 10 glossary terms, English to meaning, one week later | share recalled; descriptive |
 
-## 4. Procedure (per participant, one session)
+## 3. Materials
 
-1. Open the lesson on their own phone or a shared device; choose UI language.
-2. **Part 1 (before).** Read the English source text (shown in the app), answer 5 English MCQs, rate confidence. The timer records seconds per question.
-3. **Part 2 (after).** Read the Samajh Hindi version, answer the 5 matched Hindi MCQs, rate confidence.
-4. Optional: ask the tutor two doubts; we log whether the answer was judged helpful (thumbs up/down to be added before the pilot).
+- Two NCERT Class 11 chapters in English (Chemistry: *Some Basic Concepts of Chemistry*, including the mole concept and limiting reagent; Physics: *Motion in a Straight Line*), generated once with real credentials and frozen, so every participant sees identical text.
+- The NCERT Hindi editions as the reference for the glossary and for `scripts/eval_fidelity.py` (chrF of R1 against the Hindi edition paragraph, aligned by index; a fidelity signal, not a target).
+- Teacher review of every generated paragraph before the pilot, using the Review tab. Paragraphs marked *wrong* are corrected or excluded; the counts are reported.
 
-Order effects: half the participants do a second chapter in the reverse order (Samajh first) to check that gains are not just "second attempt" effects. Matched pairs use different numbers/examples so Part 2 cannot be answered from memory of Part 1.
+## 4. Participants
 
-## 5. Analysis
+Target 20 to 30 students who completed Class 10 in a Hindi-medium school and are now in a Class 11 or 12 science stream or a first-year college course taught in English. Recruitment through one college and one coaching centre. Participation is voluntary and anonymous: a participant code on paper, no name, no phone number. Minors with guardian consent. One session of about 30 minutes on a shared phone or their own. The real n is reported; a small n is reported as a small n.
 
-* Primary: paired comparison of per-participant accuracy (after − before), mean gain with 95% CI and a paired t-test (`scripts/pilot_report.py`).
-* Secondary: time per question and confidence, same analysis; per-concept breakdown to find where the adaptation helps least.
-* Fidelity: chrF against the NCERT Hindi edition per aligned paragraph (reference text is paragraph-aligned by index with the pack); a subject teacher reviews every flagged sentence and 20% of unflagged ones using a 3-point rubric (correct / imprecise / wrong).
-* All raw rows are exported with `GET /api/report.csv` and kept with the repo's results folder.
+## 5. Procedure (one participant)
 
-## 6. Threats to validity and how we handle them
+1. Participant code is entered on the home screen. No other field.
+2. Placement: five English items from the chapter, no help. This sets the starting rung and is itself data.
+3. Arm A on section X: in the pilot runner, read (Samajh arm: rungs, terms, check available; English arm: original text only), press done, answer the teacher's items for that section.
+4. Arm B on section Y, the other arm.
+5. Optional: two questions to the tutor, logged as helpful or not by the participant.
 
-| Threat | Mitigation |
+Counterbalancing: half the participants get Samajh first, half English first; sections X and Y swap arms across participants so each section is read in both arms.
+
+## 6. Analysis
+
+- Primary: paired difference in accuracy, mean, 95% CI, paired t-test. Also reported split by placement score, because the thesis predicts the largest difference for low placement scores.
+- Secondary: reading time, same method.
+- Descriptive: diagnosis counts by concept; rung reached; teacher review counts; check pass rate; cost and time.
+- Export: `GET /api/report.csv`; the raw table is kept with the results, participant codes only.
+
+## 7. Threats to validity
+
+| Threat | What we do |
 |---|---|
-| Learning from Part 1 inflates Part 2 | Matched but non-identical questions; reverse-order arm |
-| Questions easier in Hindi by accident | Teacher reviews pair difficulty before the pilot; swap pairs flagged as unequal |
-| Participants already fluent in English | Screening question; report results split by self-reported English comfort |
-| Model errors in the adaptation | Verifier flags + teacher review before the study; errors found are reported, not hidden |
-| Small sample | Report CI, not just means; present as a pilot, not a trial |
+| Section X easier than Y | Both sections read in both arms across participants; report per-section results too |
+| Order effect (second section benefits from warm-up) | Counterbalanced order |
+| Items answerable without reading | Teacher writes items that require the section; we check item-level accuracy in the English arm |
+| Samajh arm takes longer, so more time explains the gain | Reading time is a secondary outcome and is reported next to accuracy |
+| Model errors in the generated text | Teacher review before the pilot; errors reported, not hidden |
+| Participants already comfortable in English | Placement score reported as a covariate |
+| Small sample | Report CI and n; call it a pilot |
 
-## 7. Timeline
+## 8. Timeline
 
 | Date | Milestone |
 |---|---|
-| 11-13 Dec 2026 | Round 1 submission |
-| 17-20 Dec | Generate and teacher-review the study packs (2 chapters, Hindi) |
-| 21-30 Dec | Pilot sessions (30 participants) |
-| 31 Dec - 2 Jan | Analysis, charts for the deck, demo video |
-| 20 Jan 2027 | Finale: Kannada pack added for the Bengaluru audience |
+| 18 to 22 Dec 2026 | Real generation on the two chapters; teacher review; glossary rows verified |
+| 23 to 30 Dec | Pilot sessions |
+| 31 Dec to 2 Jan 2027 | `pilot_report.py` output into the deck; video; submission by 3 Jan |
+| 20 Jan 2027 | Finale; a Kannada paragraph only if a term file exists by then |

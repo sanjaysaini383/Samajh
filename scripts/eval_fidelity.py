@@ -1,8 +1,12 @@
-"""Fidelity evaluation: compare a generated Lesson Pack's target-language paragraphs against a
-reference translation (for NCERT chapters, the official Hindi edition) with chrF (sacrebleu).
+"""Fidelity signal: chrF (sacrebleu) of a Lesson Pack's rung-1 Hindi paragraphs against a reference
+Hindi text (for NCERT chapters, the official Hindi edition).
+
+Rung 1 is an explanation that keeps English terms, not a translation, so chrF against the Hindi
+edition is a signal of drift, not a target. The check pass rate and the teacher review counts in the
+pack are printed next to it.
 
 Reference file format: plain text, paragraphs separated by blank lines, in the same order as the
-pack's sections/paragraphs (headings excluded). Alignment is by index; unmatched tails are reported.
+pack's paragraphs (headings excluded). Alignment is by index; unmatched tails are reported.
 
 Examples
   python scripts/eval_fidelity.py --pack backend/sample_data/lesson_pack_chemical_reactions_hi.json --reference ref_hi.txt
@@ -47,7 +51,7 @@ def main() -> int:
         return 2
 
     pack = load_pack(args)
-    hyp = [p for sec in pack["sections"] for p in sec.get("adapted_paragraphs", [])]
+    hyp = [p["r1"] for sec in pack["sections"] for p in sec.get("paragraphs", []) if p.get("r1")]
     ref = split_paragraphs(Path(args.reference).read_text(encoding="utf-8"))
     n = min(len(hyp), len(ref))
     if n == 0:
@@ -60,7 +64,7 @@ def main() -> int:
         score = chrf.sentence_score(hyp[i], [ref[i]]).score
         rows.append({"index": i + 1, "chrf": round(score, 1), "hyp_chars": len(hyp[i]), "ref_chars": len(ref[i])})
     corpus = chrf.corpus_score(hyp[:n], [ref[:n]]).score
-    verifier = [s.get("fidelity") for s in pack["sections"] if s.get("fidelity") is not None]
+    stats = pack.get("stats", {})
     summary = {
         "lesson": pack.get("id"),
         "title": pack.get("title"),
@@ -71,8 +75,11 @@ def main() -> int:
         "chrf_corpus": round(corpus, 1),
         "chrf_mean_paragraph": round(sum(r["chrf"] for r in rows) / n, 1),
         "chrf_min_paragraph": min(r["chrf"] for r in rows),
-        "verifier_fidelity_mean": round(sum(verifier) / len(verifier), 3) if verifier else None,
-        "flagged_sentences": sum(len(s.get("flagged_sentences", [])) for s in pack["sections"]),
+        "checks_ok_first_try": stats.get("checks_ok_first_try"),
+        "checks_ok_after_retry": stats.get("checks_ok_after_retry"),
+        "needs_review": stats.get("needs_review"),
+        "review_flags": stats.get("review_flags"),
+        "unofficial_terms": stats.get("unofficial_terms"),
     }
     if args.json:
         print(json.dumps({"summary": summary, "paragraphs": rows}, ensure_ascii=False, indent=2))
@@ -80,8 +87,7 @@ def main() -> int:
     print(f"Lesson: {summary['title']} ({summary['lesson']}, {summary['language']})")
     print(f"Paragraphs compared: {n}  (unmatched hyp {summary['unmatched_hypothesis']}, ref {summary['unmatched_reference']})")
     print(f"chrF++ corpus: {summary['chrf_corpus']}   mean per paragraph: {summary['chrf_mean_paragraph']}   min: {summary['chrf_min_paragraph']}")
-    if verifier:
-        print(f"Verifier fidelity mean: {summary['verifier_fidelity_mean']}   flagged sentences: {summary['flagged_sentences']}")
+    print(f"Checks: ok first try {summary['checks_ok_first_try']}, after retry {summary['checks_ok_after_retry']}, needs review {summary['needs_review']}; flags {summary['review_flags']}; unofficial terms {summary['unofficial_terms']}")
     print("\n idx  chrF   hyp/ref chars")
     for r in rows:
         print(f" {r['index']:>3}  {r['chrf']:>5}   {r['hyp_chars']}/{r['ref_chars']}")
