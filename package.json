@@ -1,0 +1,10 @@
+{
+  "name": "samajh",
+  "private": true,
+  "type": "module",
+  "description": "Samajh (समझ): an English science chapter at three rungs with a bilingual check. No build step; the backend serves frontend/ as static files.",
+  "scripts": {
+    "test": "node --test \"frontend/tests/*.test.mjs\"",
+    "screenshot": "node scripts/screenshot.mjs"
+  }
+}

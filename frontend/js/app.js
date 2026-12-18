@@ -9,6 +9,8 @@ import { el, session } from './session.js';
 import { renderReader, renderGlossary, stopSpeech } from './reader.js';
 import { renderAsk } from './ask.js';
 import { renderReview } from './teacher.js';
+import { renderCheck } from './check.js';
+import { sync as syncEvents } from './events.js';
 
 const main = document.getElementById('main');
 const banner = document.getElementById('banner');
@@ -168,6 +170,7 @@ async function renderLessonList(container) {
 /* ------------------------------------------------------------------ lesson */
 export const TABS = [
   { id: 'read', label: 'tab_read', render: (root, pack, ctx) => renderReader(root, pack, { onAsk: (pid, rung) => ctx.go('ask', { pid, rung }) }) },
+  { id: 'check', label: 'tab_check', render: (root, pack, ctx) => renderCheck(root, pack, ctx) },
   { id: 'terms', label: 'tab_glossary', render: (root, pack, ctx) => renderGlossary(root, pack, ctx.glossaryTerms) },
   { id: 'ask', label: 'tab_ask', render: (root, pack, ctx, params) => renderAsk(root, pack, { paragraphId: params.pid || '', rung: params.rung ? Number(params.rung) : null, onCite: (pid) => ctx.go('read', { pid }) }) },
   { id: 'review', label: 'tab_review', render: (root, pack) => renderReview(root, pack) },
@@ -273,6 +276,7 @@ async function boot() {
   updateBanner();
   window.addEventListener('hashchange', route);
   await route();
+  syncEvents().catch(() => {});
   if ('serviceWorker' in navigator) navigator.serviceWorker.register('/sw.js').catch(() => {});
 }
 
