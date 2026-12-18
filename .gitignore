@@ -1,0 +1,26 @@
+# Python
+__pycache__/
+*.pyc
+.venv/
+venv/
+.pytest_cache/
+*.egg-info/
+
+# Secrets and local data
+backend/.env
+backend/data/
+*.db
+*.db-journal
+
+# Node / tooling
+node_modules/
+
+# OS / editor
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/
+
+# Build artefacts for the submission (keep sources, not exports)
+submissions/*.pptx
+submissions/*.mp4

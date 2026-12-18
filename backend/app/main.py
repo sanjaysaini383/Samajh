@@ -1,0 +1,279 @@
+"""Samajh API + static frontend host.
+
+Run:  uvicorn app.main:app --reload --port 8000   (from the backend/ folder)
+Open: http://localhost:8000
+"""
+from __future__ import annotations
+
+import asyncio
+import json
+import logging
+from contextlib import asynccontextmanager
+from pathlib import Path
+
+from fastapi import FastAPI, File, Form, HTTPException, Request, UploadFile
+from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import JSONResponse, Response, StreamingResponse
+from fastapi.staticfiles import StaticFiles
+
+from .config import FRONTEND_DIR, LANGUAGES, READING_LEVELS, SAMPLE_DIR, Settings, get_settings
+from .llm import LLMError, LLMRefusal, UsageCounter, make_provider
+from .pipeline.extract import clean_text, extract_text, guess_title
+from .pipeline.runner import run_pipeline
+from .schemas import AskRequest, CreateLessonRequest, LessonPack, SubmitResultsRequest
+from .storage import Store, load_lesson_json, new_lesson_id, now_iso
+from .tutor import answer_stream
+
+log = logging.getLogger("samajh")
+MAX_UPLOAD_BYTES = 10 * 1024 * 1024
+MIN_TEXT_CHARS = 200
+MAX_TEXT_CHARS = 80_000
+IMAGE_TYPES = {"image/jpeg", "image/png", "image/webp", "image/gif"}
+
+
+def list_samples() -> list[dict]:
+    samples = []
+    for path in sorted(SAMPLE_DIR.glob("*.en.txt")):
+        text = path.read_text(encoding="utf-8")
+        samples.append(
+            {
+                "id": path.name.replace(".en.txt", ""),
+                "title": guess_title(text, path.stem),
+                "words": len(text.split()),
+                "preview": " ".join(text.split()[:40]) + " ...",
+            }
+        )
+    return samples
+
+
+def read_sample(sample_id: str) -> str:
+    safe = "".join(ch for ch in sample_id if ch.isalnum() or ch in "-_")
+    path = SAMPLE_DIR / f"{safe}.en.txt"
+    if not path.exists():
+        raise HTTPException(404, f"Unknown sample '{sample_id}'")
+    return path.read_text(encoding="utf-8")
+
+
+async def seed_sample_packs(store: Store) -> None:
+    """Load hand-checked, pre-generated Lesson Packs so the app demos without an API key."""
+    for path in sorted(SAMPLE_DIR.glob("lesson_pack_*.json")):
+        try:
+            pack = load_lesson_json(path)
+        except Exception as exc:  # noqa: BLE001
+            log.warning("could not load sample pack %s: %s", path.name, exc)
+            continue
+        pack.is_sample = True
+        existing = await store.get_lesson(pack.id)
+        if existing is None:
+            await store.save_lesson(pack)
+            log.info("seeded sample lesson pack %s (%s)", pack.id, pack.title)
+
+
+def create_app(settings: Settings | None = None, store: Store | None = None) -> FastAPI:
+    settings = settings or get_settings()
+    store = store or Store(settings.db_path)
+
+    @asynccontextmanager
+    async def lifespan(app: FastAPI):
+        logging.basicConfig(level=logging.INFO, format="%(asctime)s %(name)s %(levelname)s %(message)s")
+        await store.init()
+        await seed_sample_packs(store)
+        app.state.settings = settings
+        app.state.store = store
+        app.state.provider = make_provider(settings)
+        app.state.tasks = set()
+        if settings.provider == "mock":
+            log.warning("LLM_PROVIDER=mock: pipeline runs with placeholder content. Set ANTHROPIC_API_KEY (or `ant auth login` + LLM_PROVIDER=anthropic) for real output.")
+        else:
+            log.info("LLM provider: anthropic, model=%s, verify_model=%s, effort=%s", settings.model, settings.verify_model, settings.effort)
+        yield
+        for task in list(app.state.tasks):
+            task.cancel()
+
+    app = FastAPI(title="Samajh API", version="0.1.0", lifespan=lifespan)
+    app.add_middleware(CORSMiddleware, allow_origins=["*"], allow_methods=["*"], allow_headers=["*"])
+
+    def _schedule(coro) -> None:
+        task = asyncio.create_task(coro)
+        app.state.tasks.add(task)
+        task.add_done_callback(app.state.tasks.discard)
+
+    async def _start_lesson(title: str, text: str, language: str, reading_level: str) -> LessonPack:
+        if language not in LANGUAGES:
+            raise HTTPException(400, f"Unsupported language '{language}'")
+        if reading_level not in READING_LEVELS:
+            raise HTTPException(400, f"Unsupported reading level '{reading_level}'")
+        text = clean_text(text)
+        if len(text) < MIN_TEXT_CHARS:
+            raise HTTPException(400, f"Chapter text is too short ({len(text)} chars); paste at least {MIN_TEXT_CHARS}")
+        if len(text) > MAX_TEXT_CHARS:
+            raise HTTPException(400, f"Chapter text is too long ({len(text)} chars); the prototype caps at {MAX_TEXT_CHARS}. Split it into two.")
+        info = LANGUAGES[language]
+        pack = LessonPack(
+            id=new_lesson_id(),
+            title=(title or guess_title(text)).strip()[:120],
+            language=language,
+            language_name=info["name"],
+            language_native=info["native"],
+            reading_level=reading_level,
+            created_at=now_iso(),
+            source_text=text,
+            source_chars=len(text),
+            provider=settings.provider,
+            model=settings.model if settings.provider != "mock" else "mock-model",
+        )
+        await store.save_lesson(pack)
+        _schedule(run_pipeline(pack.id, store, settings, provider=app.state.provider))
+        return pack
+
+    # ------------------------------------------------------------------ meta
+    @app.get("/api/health")
+    async def health():
+        return {"status": "ok", "provider": settings.provider, "model": settings.model, "verify_model": settings.verify_model}
+
+    @app.get("/api/config")
+    async def config():
+        return {
+            "provider": settings.provider,
+            "model": settings.model,
+            "languages": [{"code": k, **v} for k, v in LANGUAGES.items()],
+            "reading_levels": [{"code": k, **v} for k, v in READING_LEVELS.items()],
+            "limits": {"min_chars": MIN_TEXT_CHARS, "max_chars": MAX_TEXT_CHARS, "max_upload_mb": MAX_UPLOAD_BYTES // (1024 * 1024)},
+        }
+
+    @app.get("/api/samples")
+    async def samples():
+        return list_samples()
+
+    # --------------------------------------------------------------- lessons
+    @app.post("/api/lessons", status_code=202)
+    async def create_lesson(req: CreateLessonRequest):
+        text = read_sample(req.sample_id) if req.sample_id else req.text
+        pack = await _start_lesson(req.title, text, req.language, req.reading_level)
+        return {"id": pack.id, "status": pack.status, "title": pack.title}
+
+    @app.post("/api/lessons/upload", status_code=202)
+    async def upload_lesson(
+        file: UploadFile = File(...),
+        language: str = Form("hi"),
+        reading_level: str = Form("standard"),
+        title: str = Form(""),
+    ):
+        data = await file.read()
+        if len(data) > MAX_UPLOAD_BYTES:
+            raise HTTPException(413, "File larger than 10 MB")
+        content_type = (file.content_type or "").lower()
+        try:
+            if content_type in IMAGE_TYPES:
+                usage = UsageCounter()
+                text = await app.state.provider.ocr_image(data, content_type, usage=usage)
+            else:
+                text = extract_text(file.filename or "upload.txt", data)
+        except LLMRefusal as exc:
+            raise HTTPException(422, str(exc)) from exc
+        except LLMError as exc:
+            raise HTTPException(502, str(exc)) from exc
+        except ValueError as exc:
+            raise HTTPException(400, str(exc)) from exc
+        pack = await _start_lesson(title or Path(file.filename or "").stem.replace("_", " "), text, language, reading_level)
+        return {"id": pack.id, "status": pack.status, "title": pack.title, "chars": len(text)}
+
+    @app.get("/api/lessons")
+    async def list_lessons():
+        return [s.model_dump() for s in await store.list_lessons()]
+
+    @app.get("/api/lessons/{lesson_id}")
+    async def get_lesson(lesson_id: str, include_source: bool = True):
+        pack = await store.get_lesson(lesson_id)
+        if pack is None:
+            raise HTTPException(404, "Lesson not found")
+        data = pack.model_dump()
+        if not include_source:
+            data["source_text"] = ""
+        return data
+
+    @app.delete("/api/lessons/{lesson_id}")
+    async def delete_lesson(lesson_id: str):
+        pack = await store.get_lesson(lesson_id)
+        if pack is None:
+            raise HTTPException(404, "Lesson not found")
+        if pack.is_sample:
+            raise HTTPException(400, "Sample lessons cannot be deleted")
+        await store.delete_lesson(lesson_id)
+        return {"deleted": lesson_id}
+
+    @app.post("/api/lessons/{lesson_id}/retry", status_code=202)
+    async def retry_lesson(lesson_id: str):
+        pack = await store.get_lesson(lesson_id)
+        if pack is None:
+            raise HTTPException(404, "Lesson not found")
+        if pack.status == "processing":
+            raise HTTPException(409, "Lesson is already processing")
+        pack.status = "queued"
+        pack.stage = "queued"
+        await store.save_lesson(pack)
+        _schedule(run_pipeline(pack.id, store, settings, provider=app.state.provider))
+        return {"id": pack.id, "status": "queued"}
+
+    # ----------------------------------------------------------------- tutor
+    @app.post("/api/lessons/{lesson_id}/ask")
+    async def ask(lesson_id: str, req: AskRequest):
+        pack = await store.get_lesson(lesson_id)
+        if pack is None:
+            raise HTTPException(404, "Lesson not found")
+        if not req.question.strip():
+            raise HTTPException(400, "Question is empty")
+        if not any(sec.adapted_paragraphs for sec in pack.sections):
+            raise HTTPException(409, "Lesson is not ready yet")
+        usage = UsageCounter()
+
+        async def event_stream():
+            try:
+                async for chunk in answer_stream(pack, req, store, app.state.provider, settings, usage_out=usage):
+                    yield f"data: {json.dumps({'delta': chunk}, ensure_ascii=False)}\n\n"
+                yield f"data: {json.dumps({'done': True, 'usage': usage.__dict__}, ensure_ascii=False)}\n\n"
+            except LLMRefusal as exc:
+                yield f"data: {json.dumps({'error': str(exc)}, ensure_ascii=False)}\n\n"
+            except LLMError as exc:
+                yield f"data: {json.dumps({'error': str(exc)}, ensure_ascii=False)}\n\n"
+
+        return StreamingResponse(
+            event_stream(),
+            media_type="text/event-stream",
+            headers={"Cache-Control": "no-cache", "X-Accel-Buffering": "no"},
+        )
+
+    # ----------------------------------------------------------- measurement
+    @app.post("/api/lessons/{lesson_id}/results", status_code=201)
+    async def submit_results(lesson_id: str, req: SubmitResultsRequest):
+        pack = await store.get_lesson(lesson_id)
+        if pack is None:
+            raise HTTPException(404, "Lesson not found")
+        if not req.answers:
+            raise HTTPException(400, "No answers submitted")
+        attempt_id = await store.add_results(lesson_id, req)
+        return {"attempt_id": attempt_id, "report": await store.report(lesson_id)}
+
+    @app.get("/api/lessons/{lesson_id}/report")
+    async def lesson_report(lesson_id: str):
+        return await store.report(lesson_id)
+
+    @app.get("/api/report")
+    async def global_report():
+        return await store.report(None)
+
+    @app.get("/api/report.csv")
+    async def report_csv():
+        return Response(content=await store.results_csv(), media_type="text/csv", headers={"Content-Disposition": "attachment; filename=samajh_results.csv"})
+
+    @app.exception_handler(LLMError)
+    async def llm_error_handler(_: Request, exc: LLMError):
+        return JSONResponse(status_code=502, content={"detail": str(exc)})
+
+    # --------------------------------------------------------------- frontend
+    if FRONTEND_DIR.exists():
+        app.mount("/", StaticFiles(directory=str(FRONTEND_DIR), html=True), name="frontend")
+    return app
+
+
+app = create_app()

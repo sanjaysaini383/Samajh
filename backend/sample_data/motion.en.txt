@@ -1,0 +1,25 @@
+Motion
+
+Describing Motion
+
+We see many things moving around us: a bus on the road, a bird in the sky, the hands of a clock. An object is said to be in motion if it changes its position with time. To describe a position we need a reference point, called the origin. If you say your school is 2 km north of the bus stand, the bus stand is the origin.
+
+Distance is the total length of the path travelled by an object. Displacement is the shortest distance between the initial and final positions, measured along a straight line, together with its direction. If a person walks 4 m east and then 3 m north, the distance travelled is 7 m, but the displacement is only 5 m, because the straight line from start to finish is 5 m long. Displacement can be zero even when the distance travelled is not, for example when you walk once around a playground and return to the starting point.
+
+Speed and Velocity
+
+Speed tells us how fast an object moves. It is the distance travelled per unit time: speed = distance / time. The SI unit of speed is metre per second, written m/s. A car that covers 100 m in 5 s has an average speed of 20 m/s. When the speed of an object keeps changing, we use average speed, which is the total distance divided by the total time taken.
+
+Velocity is the speed of an object in a given direction: velocity = displacement / time. Two cars with the same speed but moving in opposite directions have different velocities. If an object moves along a straight line with changing velocity, its average velocity is the arithmetic mean of the initial velocity u and the final velocity v: average velocity = (u + v) / 2.
+
+Acceleration
+
+When the velocity of an object changes, we say the object is accelerating. Acceleration is the change in velocity per unit time: a = (v - u) / t, where u is the initial velocity, v is the final velocity and t is the time taken. The SI unit of acceleration is m/s². If velocity increases, acceleration is positive; if velocity decreases, as when brakes are applied, acceleration is negative and is sometimes called retardation.
+
+Uniform motion means an object covers equal distances in equal intervals of time, so its velocity is constant and its acceleration is zero. A freely falling stone is a common example of uniformly accelerated motion, because its velocity increases by about 9.8 m/s every second near the surface of the Earth.
+
+Equations of Motion
+
+For an object moving with uniform acceleration a along a straight line, three equations connect the initial velocity u, the final velocity v, the time t and the distance s. The first equation is v = u + at. The second is s = ut + (1/2)at². The third is v² = u² + 2as. These equations let us find any one unknown when the others are known.
+
+For example, a bus starts from rest and accelerates at 2 m/s² for 10 s. Its final velocity is v = 0 + 2 × 10 = 20 m/s. The distance covered is s = 0 × 10 + (1/2) × 2 × 10² = 100 m. Starting from rest means the initial velocity u is zero.

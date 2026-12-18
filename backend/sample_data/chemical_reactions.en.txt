@@ -1,0 +1,39 @@
+Chemical Reactions and Equations
+
+Introduction
+
+Look around you. Milk left out on a warm day turns sour. An iron gate slowly develops a brown, flaky coating. Food cooks on the stove, and a candle burns down to nothing. In each of these cases, a new substance with new properties is formed. Such a change, in which one or more substances are converted into new substances, is called a chemical reaction. The substances we start with are called reactants, and the new substances formed are called products.
+
+How do we know a chemical reaction has taken place? We look for signs. A chemical reaction may show a change in state, a change in colour, the evolution of a gas, or a change in temperature. When a strip of magnesium ribbon is burnt in air, it gives a dazzling white flame and changes into a white powder. The powder is magnesium oxide, formed when magnesium combines with the oxygen present in air.
+
+Writing Chemical Equations
+
+Describing a reaction in words is long. Chemists write a shorter form called a chemical equation. The word-equation for burning magnesium is: magnesium plus oxygen gives magnesium oxide. Reactants are written on the left-hand side with a plus sign between them. Products are written on the right-hand side. An arrow pointing towards the products shows the direction of the reaction.
+
+Using chemical formulae instead of names makes the equation shorter still: Mg + O2 → MgO. The arrow is read as "gives". Count the atoms on each side. There are two oxygen atoms on the left but only one on the right. This equation is not balanced. According to the law of conservation of mass, matter can neither be created nor destroyed in a chemical reaction. The total mass of the reactants must equal the total mass of the products, so the number of atoms of each element must be the same on both sides.
+
+Balancing a Chemical Equation
+
+To balance the magnesium equation we place a coefficient 2 before MgO, giving Mg + O2 → 2MgO. Now there are two oxygen atoms on each side, but two magnesium atoms on the right and only one on the left. We place a 2 before Mg: 2Mg + O2 → 2MgO. The equation is now balanced. Remember that we may change the coefficients in front of formulae, but we must never change the subscripts inside a formula, because that would change the substance itself.
+
+A balanced equation can carry more information. The physical states of the reactants and products are shown with the symbols (s) for solid, (l) for liquid, (g) for gas and (aq) for an aqueous solution, which means a solution in water. For example: Zn(s) + H2SO4(aq) → ZnSO4(aq) + H2(g). Reaction conditions such as temperature, pressure or a catalyst are written above or below the arrow.
+
+Types of Chemical Reactions
+
+In a combination reaction, two or more reactants combine to form a single product. When calcium oxide, also called quick lime, is added to water, it reacts vigorously to form calcium hydroxide, or slaked lime, and releases a large amount of heat: CaO(s) + H2O(l) → Ca(OH)2(aq). A solution of slaked lime is used to whitewash walls. It slowly reacts with carbon dioxide in the air to form a thin, shiny layer of calcium carbonate on the walls.
+
+A decomposition reaction is the opposite. A single reactant breaks down into two or more simpler products. When ferrous sulphate crystals are heated, they lose their green colour and decompose into ferric oxide, sulphur dioxide and sulphur trioxide. Decomposition that needs heat is called thermal decomposition. Decomposition can also be caused by electricity, as in the electrolysis of water into hydrogen and oxygen, or by light, as when silver chloride turns grey in sunlight. This last reaction is used in black and white photography.
+
+In a displacement reaction, a more reactive element displaces a less reactive element from its compound. When an iron nail is placed in a blue solution of copper sulphate, the nail becomes brownish and the solution turns light green: Fe(s) + CuSO4(aq) → FeSO4(aq) + Cu(s). Iron has displaced copper from copper sulphate because iron is more reactive than copper.
+
+In a double displacement reaction, two compounds exchange their ions to form two new compounds. When solutions of sodium sulphate and barium chloride are mixed, a white insoluble substance called barium sulphate is formed: Na2SO4(aq) + BaCl2(aq) → BaSO4(s) + 2NaCl(aq). An insoluble solid that separates out of a solution is called a precipitate, and such a reaction is also called a precipitation reaction.
+
+Oxidation and Reduction
+
+If a substance gains oxygen or loses hydrogen during a reaction, it is said to be oxidised. If a substance loses oxygen or gains hydrogen, it is said to be reduced. When copper powder is heated, it becomes coated with black copper oxide because copper has gained oxygen: 2Cu + O2 → 2CuO. If hydrogen gas is passed over this hot black copper oxide, the black coating turns brown again because copper oxide has lost oxygen: CuO + H2 → Cu + H2O. Here copper oxide is reduced and hydrogen is oxidised. A reaction in which one substance is oxidised while another is reduced is called a redox reaction.
+
+Effects of Oxidation in Daily Life
+
+Corrosion is the slow eating away of a metal by the action of air, moisture or chemicals. The rusting of iron is the most familiar example: iron reacts with oxygen and water to form reddish-brown rust. Corrosion damages car bodies, bridges, railings and ships, and repairing the damage costs a great deal. Painting, oiling and galvanising, which means coating iron with a layer of zinc, are used to prevent rusting.
+
+Rancidity is the change in taste and smell of fats and oils when they are oxidised. Food companies add substances called antioxidants to fatty foods to slow this change. Chips packets are often flushed with nitrogen gas so that the chips are not in contact with oxygen. Keeping food in airtight containers and in a refrigerator also slows oxidation.
