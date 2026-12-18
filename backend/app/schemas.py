@@ -1,10 +1,10 @@
 """Pydantic models.
 
 Two families live here:
-  * LLM output schemas (what the model must return, used with structured outputs).
-    Keep them simple: str / int / float / bool / list / nested models, no constraints,
-    because structured outputs reject exotic JSON-schema keywords.
-  * Lesson Pack + API models (what is stored and served).
+  * LLM output schemas: what a model must return through structured outputs. Plain fields only
+    (str / int / bool / list / nested models, no constraints), because structured outputs reject
+    exotic JSON-schema keywords. Everything beyond shape is checked in pipeline/checks.py.
+  * Lesson Pack and API models: what is stored and served.
 """
 from __future__ import annotations
 
@@ -12,99 +12,107 @@ from typing import Literal
 
 from pydantic import BaseModel, Field
 
-# --------------------------------------------------------------------------------------
-# Shared building blocks
-# --------------------------------------------------------------------------------------
-
-
-class KeyTerm(BaseModel):
-    term_en: str = Field(description="Technical term exactly as written in the English source")
-    transliteration: str = Field(description="The term written in the target-language script")
-    meaning: str = Field(description="One-line meaning in the target language")
-
-
-class WorkedExample(BaseModel):
-    title: str
-    problem: str
-    steps: list[str]
-    answer: str
-
-
-class MCQ(BaseModel):
-    id: str = Field(description="Short unique id, e.g. q1")
-    concept: str = Field(description="Concept tested, 1-4 English words, e.g. 'combination reaction'")
-    question: str
-    options: list[str] = Field(description="Exactly four options")
-    answer_index: int = Field(description="0-based index of the correct option")
-    explanation: str = Field(description="Why the answer is right, in the target language")
-
-
-class ShortQuestion(BaseModel):
-    concept: str
-    question: str
-    model_answer: str
-
+RUNGS = (1, 2, 3)  # 1 = Hindi explanation, 2 = simplified English, 3 = original English
 
 # --------------------------------------------------------------------------------------
-# LLM output schemas
+# LLM output: adapt one section into rungs 1 and 2
 # --------------------------------------------------------------------------------------
+
+
+class TermUseOut(BaseModel):
+    en: str = Field(description="English technical term exactly as the source paragraph writes it")
+    hi: str = Field(description="Hindi term used for it in r1_hindi, in Devanagari")
+
+
+class GlossOut(BaseModel):
+    word: str = Field(description="A hard English word or phrase, copied exactly from r2_simple_english")
+    hi: str = Field(description="Its Hindi meaning in Devanagari, at most five words")
+
+
+class ParagraphOut(BaseModel):
+    id: str = Field(description="The paragraph id from the input, for example P3")
+    r1_hindi: str = Field(description="Rung 1: the Hindi explanation of the paragraph")
+    r2_simple_english: str = Field(description="Rung 2: the paragraph in simplified English")
+    terms_used: list[TermUseOut]
+    glosses: list[GlossOut]
 
 
 class AdaptOutput(BaseModel):
-    heading: str = Field(description="Section heading in the target language")
-    adapted_paragraphs: list[str] = Field(
-        description="One adapted paragraph per source paragraph, same order, same count"
-    )
-    key_terms: list[KeyTerm]
-
-
-class EnrichOutput(BaseModel):
-    summary: list[str] = Field(description="Five bullet points in the target language")
-    examples: list[WorkedExample]
-    practice_mcqs: list[MCQ]
-    practice_short: list[ShortQuestion]
-
-
-class VerifyOutput(BaseModel):
-    fidelity: float = Field(description="0.0-1.0; 1.0 = every fact preserved, nothing added")
-    flagged_sentences: list[str] = Field(
-        description="Sentences quoted verbatim from the adaptation that are wrong or unsupported"
-    )
-    missing_points: list[str] = Field(description="Facts in the source that the adaptation lost")
-    added_points: list[str] = Field(description="Claims in the adaptation absent from the source")
-    notes: str
-
-
-class StudyQuizPair(BaseModel):
-    concept: str
-    before: MCQ = Field(description="English question on the source text")
-    after: MCQ = Field(description="Target-language question on the adapted text, same concept")
-
-
-class AssessOutput(BaseModel):
-    pairs: list[StudyQuizPair]
+    heading_hi: str = Field(description="The section heading in Hindi, technical terms kept in English")
+    paragraphs: list[ParagraphOut] = Field(description="One entry per input paragraph, same ids, same order")
 
 
 # --------------------------------------------------------------------------------------
-# Lesson Pack (stored + served)
+# Lesson Pack (stored and served)
 # --------------------------------------------------------------------------------------
 
 LessonStatus = Literal["queued", "processing", "ready", "failed"]
 
 
-class AdaptedSection(BaseModel):
+class TermUse(BaseModel):
+    en: str
+    hi: str
+    official: bool = True  # True: from the curated file. False: proposed by the model, shown with a marker.
+
+
+class Gloss(BaseModel):
+    word: str
+    hi: str
+
+
+class MaskSpanModel(BaseModel):
+    token: str
+    text: str
+    kind: str
+
+
+class Checks(BaseModel):
+    status: Literal["pending", "ok", "retried", "needs_review", "failed"] = "pending"
+    failures: list[str] = []
+    attempts: int = 0
+
+
+class ReviewFlag(BaseModel):
+    kind: str = "unsupported"  # unsupported: sentence in R1 with no support in the source. missing: source point absent from R1.
+    text: str
+    note: str = ""
+
+
+class Paragraph(BaseModel):
+    id: str
+    section_id: str
+    index: int
+    source: str
+    r1: str = ""
+    r2: str = ""
+    terms: list[TermUse] = []
+    glosses: list[Gloss] = []
+    masks: list[MaskSpanModel] = []
+    checks: Checks = Checks()
+    review_flags: list[ReviewFlag] = []
+
+    def rung(self, n: int) -> str:
+        return {1: self.r1, 2: self.r2}.get(n, self.source)
+
+
+class Section(BaseModel):
     id: str
     index: int
     heading_en: str
-    heading: str = ""
-    source_paragraphs: list[str]
-    adapted_paragraphs: list[str] = []
-    key_terms: list[KeyTerm] = []
-    fidelity: float | None = None
-    flagged_sentences: list[str] = []
-    missing_points: list[str] = []
-    added_points: list[str] = []
+    heading_hi: str = ""
+    paragraphs: list[Paragraph] = []
     status: Literal["pending", "ready", "failed"] = "pending"
+    error: str | None = None
+
+
+class PackStats(BaseModel):
+    paragraphs: int = 0
+    checks_ok_first_try: int = 0
+    checks_ok_after_retry: int = 0
+    needs_review: int = 0
+    review_flags: int = 0
+    unofficial_terms: int = 0
+    items: int = 0
 
 
 class Usage(BaseModel):
@@ -120,10 +128,7 @@ class Usage(BaseModel):
 class LessonPack(BaseModel):
     id: str
     title: str
-    language: str
-    language_name: str
-    language_native: str
-    reading_level: str
+    language: str = "hi"
     status: LessonStatus = "queued"
     stage: str = "queued"
     progress: list[str] = []
@@ -131,34 +136,42 @@ class LessonPack(BaseModel):
     created_at: str
     source_text: str
     source_chars: int = 0
-    sections: list[AdaptedSection] = []
-    summary: list[str] = []
-    examples: list[WorkedExample] = []
-    practice_mcqs: list[MCQ] = []
-    practice_short: list[ShortQuestion] = []
-    glossary: list[KeyTerm] = []
-    study_pairs: list[StudyQuizPair] = []
+    sections: list[Section] = []
+    glossary: list[TermUse] = []
+    stats: PackStats = PackStats()
     model: str = ""
+    review_model: str = ""
     provider: str = ""
     usage: Usage = Usage()
+    stage_seconds: dict[str, float] = {}
     is_sample: bool = False
+
+    def paragraphs(self) -> list[Paragraph]:
+        return [p for sec in self.sections for p in sec.paragraphs]
+
+    def paragraph(self, pid: str) -> Paragraph | None:
+        for sec in self.sections:
+            for p in sec.paragraphs:
+                if p.id == pid:
+                    return p
+        return None
 
 
 class LessonSummary(BaseModel):
     id: str
     title: str
     language: str
-    language_native: str
-    reading_level: str
     status: LessonStatus
     stage: str
     created_at: str
     sections: int
+    paragraphs: int
+    needs_review: int = 0
     is_sample: bool = False
 
 
 # --------------------------------------------------------------------------------------
-# API request / response models
+# API request models
 # --------------------------------------------------------------------------------------
 
 
@@ -167,7 +180,6 @@ class CreateLessonRequest(BaseModel):
     text: str = ""
     sample_id: str = ""
     language: str = "hi"
-    reading_level: str = "standard"
 
 
 class ChatTurn(BaseModel):
@@ -178,17 +190,5 @@ class ChatTurn(BaseModel):
 class AskRequest(BaseModel):
     question: str
     history: list[ChatTurn] = []
-
-
-class QuizAnswer(BaseModel):
-    question_id: str
-    concept: str
-    correct: bool
-    time_ms: int = 0
-
-
-class SubmitResultsRequest(BaseModel):
-    mode: Literal["before", "after", "practice"]
-    answers: list[QuizAnswer]
-    confidence: int | None = Field(default=None, description="Self-rated 1-5")
-    participant: str = Field(default="", description="Anonymous pilot code, never a name")
+    paragraph_id: str = Field(default="", description="Paragraph the learner is asking about, e.g. P4")
+    rung: int = Field(default=1, description="Rung the learner is reading at: 1, 2 or 3")

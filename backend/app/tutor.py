@@ -1,4 +1,4 @@
-"""Grounded doubt-solving tutor: answers only from the Lesson Pack, adapts to weak concepts."""
+"""Grounded "ask about this paragraph": answers only from the Lesson Pack, at the learner's rung."""
 from __future__ import annotations
 
 from typing import AsyncIterator
@@ -13,25 +13,25 @@ MAX_HISTORY_TURNS = 10
 CONTEXT_CHAR_BUDGET = 60_000
 
 
-def build_context(pack: LessonPack, budget: int = CONTEXT_CHAR_BUDGET) -> str:
-    """Adapted text first (what the learner reads), then the English source while budget allows."""
+def build_context(pack: LessonPack, rung: int = 1, budget: int = CONTEXT_CHAR_BUDGET) -> str:
+    """The chapter at the learner's rung first (what they are reading), then the English source
+    for rungs 1 and 2 while the budget allows."""
     parts: list[str] = []
     used = 0
     for sec in pack.sections:
-        adapted = "\n".join(sec.adapted_paragraphs) if sec.adapted_paragraphs else "\n".join(sec.source_paragraphs)
-        block = f"[{sec.id}] {sec.heading or sec.heading_en} ({sec.heading_en})\n{adapted}\n"
+        lines = [f"[{sec.id}] {sec.heading_hi or sec.heading_en} ({sec.heading_en})"]
+        for p in sec.paragraphs:
+            lines.append(f"[{p.id}] {p.rung(rung) or p.source}")
+        block = "\n".join(lines) + "\n"
         parts.append(block)
         used += len(block)
-    for sec in pack.sections:
-        if not sec.adapted_paragraphs:
-            continue
-        block = f"[{sec.id} source, English]\n" + "\n".join(sec.source_paragraphs) + "\n"
-        if used + len(block) > budget:
-            break
-        parts.append(block)
-        used += len(block)
-    if pack.summary:
-        parts.append("[Summary]\n" + "\n".join(f"- {s}" for s in pack.summary))
+    if rung != 3:
+        for sec in pack.sections:
+            block = f"[{sec.id} source, English]\n" + "\n".join(f"[{p.id}] {p.source}" for p in sec.paragraphs) + "\n"
+            if used + len(block) > budget:
+                break
+            parts.append(block)
+            used += len(block)
     return "\n".join(parts)
 
 
@@ -42,9 +42,10 @@ async def answer_stream(
     provider: LLMProvider,
     settings: Settings,
     usage_out: UsageCounter | None = None,
+    weak_concepts: list[str] | None = None,
 ) -> AsyncIterator[str]:
-    weak = await store.weak_concepts(pack.id)
-    system = tutor_system(pack.language, pack.reading_level, pack.title, build_context(pack), weak)
+    rung = req.rung if req.rung in (1, 2, 3) else 1
+    system = tutor_system(pack.title, rung, req.paragraph_id.strip(), build_context(pack, rung), weak_concepts or [])
     history = [{"role": t.role, "content": t.content} for t in req.history[-MAX_HISTORY_TURNS:]]
     if history and history[0]["role"] != "user":
         history = history[1:]

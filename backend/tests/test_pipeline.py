@@ -3,14 +3,16 @@ from pathlib import Path
 
 import pytest
 
-from app.config import get_settings
-from app.llm.mock_provider import MockProvider
-from app.pipeline.runner import estimate_cost, merge_glossary, run_pipeline
+from app.config import GLOSSARY_DIR, get_settings
+from app.glossary import Glossary
 from app.llm.base import UsageCounter
-from app.schemas import AdaptedSection, KeyTerm, LessonPack
+from app.llm.mock_provider import MockProvider
+from app.pipeline.runner import build_sections, estimate_cost, masked_source, merge_terms, run_pipeline
+from app.schemas import LessonPack, Paragraph, Section, TermUse
 from app.storage import Store, now_iso
 
 SAMPLE = Path(__file__).resolve().parent.parent / "sample_data" / "chemical_reactions.en.txt"
+DEVANAGARI = tuple(chr(c) for c in range(0x0900, 0x0980))
 
 
 @pytest.fixture
@@ -25,58 +27,71 @@ def store(tmp_path):
     return s
 
 
+@pytest.fixture(scope="module")
+def glossary():
+    return Glossary.load(GLOSSARY_DIR / "hi.csv")
+
+
 def _pack(text: str) -> LessonPack:
-    return LessonPack(
-        id="t1",
-        title="Chemical Reactions and Equations",
-        language="hi",
-        language_name="Hindi",
-        language_native="हिन्दी",
-        reading_level="standard",
-        created_at=now_iso(),
-        source_text=text,
-    )
+    return LessonPack(id="t1", title="Chemical Reactions and Equations", language="hi", created_at=now_iso(), source_text=text)
 
 
-def test_full_pipeline_with_mock(store, settings):
+def test_build_sections_numbers_paragraphs_and_tokens_across_the_chapter():
+    sections = build_sections(SAMPLE.read_text(encoding="utf-8"))
+    paras = [p for s in sections for p in s.paragraphs]
+    assert [p.id for p in paras] == [f"P{i}" for i in range(1, len(paras) + 1)]
+    tokens = [m.token for p in paras for m in p.masks]
+    assert tokens == [f"[[K{i}]]" for i in range(1, len(tokens) + 1)]
+    p5 = next(p for p in paras if "coefficient 2 before MgO" in p.source)
+    assert {m.text for m in p5.masks} == {"MgO", "Mg + O2 → 2MgO", "2Mg + O2 → 2MgO"}
+    assert "[[K" in masked_source(p5) and "MgO" not in masked_source(p5)
+
+
+def test_full_pipeline_with_mock(store, settings, glossary):
     pack = _pack(SAMPLE.read_text(encoding="utf-8"))
     asyncio.run(store.save_lesson(pack))
-    result = asyncio.run(run_pipeline("t1", store, settings, provider=MockProvider()))
+    result = asyncio.run(run_pipeline("t1", store, settings, provider=MockProvider(), glossary=glossary))
     assert result.status == "ready", result.error
-    assert result.progress == ["segment", "adapt", "verify", "enrich", "assess"]
+    assert result.progress == ["segment", "adapt"]
     assert result.sections and all(s.status == "ready" for s in result.sections)
-    for sec in result.sections:
-        assert len(sec.adapted_paragraphs) == len(sec.source_paragraphs)
-        assert sec.fidelity is not None
-    assert len(result.summary) == 5
-    assert len(result.practice_mcqs) == 5
-    assert len(result.study_pairs) == 5
-    assert result.glossary
-    assert result.usage.calls > 0
-    # Persisted copy matches
+    assert all(s.heading_hi for s in result.sections)
+    for p in result.paragraphs():
+        assert p.r1 and p.r2, p.id
+        assert any(ch in p.r1 for ch in DEVANAGARI)
+        for m in p.masks:  # every protected span is back verbatim in both rungs
+            assert m.text in p.r1 and m.text in p.r2, (p.id, m.text)
+        assert "[[K" not in p.r1 and "[[K" not in p.r2
+        assert p.checks.status == "ok"
+    p1 = result.paragraphs()[0]
+    assert any(t.en == "chemical reaction" and t.hi == "रासायनिक अभिक्रिया" and t.official for t in p1.terms)
+    assert result.glossary and all(t.official for t in result.glossary)
+    assert result.stats.paragraphs == len(result.paragraphs())
+    assert result.usage.calls == len(result.sections)
+    assert set(result.stage_seconds) == {"segment", "adapt"}
     saved = asyncio.run(store.get_lesson("t1"))
     assert saved.status == "ready"
 
 
-def test_pipeline_marks_failure(store, settings):
+def test_pipeline_marks_failure(store, settings, glossary):
     pack = _pack("")
     asyncio.run(store.save_lesson(pack))
-    result = asyncio.run(run_pipeline("t1", store, settings, provider=MockProvider()))
+    result = asyncio.run(run_pipeline("t1", store, settings, provider=MockProvider(), glossary=glossary))
     assert result.status == "failed"
     assert "No readable text" in (result.error or "")
 
 
-def test_merge_glossary_dedupes():
-    a = AdaptedSection(id="S1", index=0, heading_en="A", source_paragraphs=["x"], key_terms=[KeyTerm(term_en="Oxidation", transliteration="ऑक्सीकरण", meaning="m")])
-    b = AdaptedSection(id="S2", index=1, heading_en="B", source_paragraphs=["y"], key_terms=[KeyTerm(term_en="oxidation", transliteration="x", meaning="y"), KeyTerm(term_en="Catalyst", transliteration="उत्प्रेरक", meaning="m")])
-    merged = merge_glossary([a, b])
-    assert [t.term_en for t in merged] == ["Catalyst", "Oxidation"]
+def test_merge_terms_prefers_official_and_dedupes():
+    a = Paragraph(id="P1", section_id="S1", index=0, source="x", terms=[TermUse(en="Oxidation", hi="ऑक्सीकरण", official=False)])
+    b = Paragraph(id="P2", section_id="S1", index=1, source="y", terms=[TermUse(en="oxidation", hi="उपचयन", official=True), TermUse(en="catalyst", hi="उत्प्रेरक")])
+    pack = LessonPack(id="x", title="t", created_at=now_iso(), source_text="", sections=[Section(id="S1", index=0, heading_en="A", paragraphs=[a, b])])
+    merged = merge_terms(pack)
+    assert [(t.en, t.official) for t in merged] == [("catalyst", True), ("oxidation", True)]
 
 
 def test_estimate_cost():
     usage = UsageCounter()
     usage.add(input_tokens=100_000, output_tokens=10_000)
-    usd, inr = estimate_cost("claude-opus-5-5", usage, 84)
+    usd, inr = estimate_cost("claude-opus-5-5", usage, 85)
     assert usd == 0.6
-    assert inr == 50.4
-    assert estimate_cost("unknown-model", usage, 84) == (0.0, 0.0)
+    assert inr == 51.0
+    assert estimate_cost("unknown-model", usage, 85) == (0.0, 0.0)

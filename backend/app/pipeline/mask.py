@@ -137,10 +137,15 @@ def unmask(text: str, spans: list[MaskSpan]) -> str:
 
 
 def apply_spans(text: str, spans: list[MaskSpan]) -> str:
-    """Mask a text that contains the same spans verbatim (used for hand-authored rungs): the longest
-    span texts are replaced first so a formula inside an equation is not tokenised twice."""
-    for sp in sorted(spans, key=lambda s: -len(s.text)):
-        text = text.replace(sp.text, sp.token)
+    """Mask a text that contains the same spans verbatim (used for hand-authored rungs). Longer span
+    texts are replaced first so a formula inside an equation is not tokenised twice; spans that share
+    a text take successive occurrences in order."""
+    by_text: dict[str, list[MaskSpan]] = {}
+    for sp in spans:
+        by_text.setdefault(sp.text, []).append(sp)
+    for span_text in sorted(by_text, key=len, reverse=True):
+        for sp in by_text[span_text]:
+            text = text.replace(span_text, sp.token, 1)
     return text
 
 

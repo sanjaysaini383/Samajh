@@ -1,5 +1,9 @@
-"""Orchestrates the Lesson Pack pipeline for one lesson, saving progress after every stage so the
-UI can show sections as they become ready."""
+"""Orchestrates the pipeline for one lesson, saving after every stage and every section so the
+learner can start reading while the rest is still being written.
+
+Stages: segment (deterministic) -> adapt (model, per section in parallel; masking before, unmasking
+after) -> done. Every failure is written on the lesson and can be retried.
+"""
 from __future__ import annotations
 
 import asyncio
@@ -7,19 +11,12 @@ import logging
 import time
 
 from ..config import MODEL_PRICES_USD_PER_MTOK, Settings
+from ..glossary import Glossary, normalise
 from ..llm import LLMProvider, UsageCounter, make_provider
-from ..prompts import (
-    adapt_system,
-    adapt_user,
-    assess_system,
-    assess_user,
-    enrich_system,
-    enrich_user,
-    verify_system,
-    verify_user,
-)
-from ..schemas import AdaptedSection, AdaptOutput, AssessOutput, EnrichOutput, KeyTerm, LessonPack, Usage, VerifyOutput
+from ..prompts import adapt_system, adapt_user
+from ..schemas import AdaptOutput, Checks, Gloss, LessonPack, MaskSpanModel, PackStats, Paragraph, ParagraphOut, Section, TermUse, Usage
 from ..storage import Store
+from .mask import MaskSpan, mask, unmask
 from .segment import segment
 
 log = logging.getLogger("samajh.pipeline")
@@ -27,59 +24,122 @@ log = logging.getLogger("samajh.pipeline")
 
 def estimate_cost(model: str, usage: UsageCounter, usd_to_inr: float) -> tuple[float, float]:
     price_in, price_out = MODEL_PRICES_USD_PER_MTOK.get(model, (0.0, 0.0))
-    # Cache reads are billed at roughly 10% of input price.
+    # Cache reads are billed at roughly 10% of the input price.
     uncached = max(usage.input_tokens - usage.cache_read_tokens, 0)
     usd = (uncached * price_in + usage.cache_read_tokens * price_in * 0.1 + usage.output_tokens * price_out) / 1_000_000
     return round(usd, 4), round(usd * usd_to_inr, 2)
 
 
-def merge_glossary(sections: list[AdaptedSection]) -> list[KeyTerm]:
-    seen: dict[str, KeyTerm] = {}
-    for sec in sections:
-        for term in sec.key_terms:
-            key = term.term_en.strip().lower()
-            if key and key not in seen:
-                seen[key] = term
-    return sorted(seen.values(), key=lambda t: t.term_en.lower())
+# ------------------------------------------------------------------ segment + mask
 
 
-def _section_tuples(pack: LessonPack) -> list[tuple[str, list[str], list[str]]]:
-    return [(s.heading_en, s.source_paragraphs, s.adapted_paragraphs) for s in pack.sections]
+def build_sections(text: str, max_sections: int = 12) -> list[Section]:
+    """Segment the chapter and mask every paragraph. Paragraph ids (P1..Pn) and mask tokens
+    ([[K1]]..) are numbered across the whole chapter so nothing is ambiguous inside one prompt."""
+    sections: list[Section] = []
+    pid = 0
+    token_index = 1
+    for i, raw in enumerate(segment(text, max_sections=max_sections)):
+        sec = Section(id=f"S{i + 1}", index=i, heading_en=raw.heading_en)
+        for j, para in enumerate(raw.paragraphs):
+            pid += 1
+            _, spans = mask(para, start_index=token_index)
+            token_index += len(spans)
+            sec.paragraphs.append(
+                Paragraph(id=f"P{pid}", section_id=sec.id, index=j, source=para, masks=[MaskSpanModel(**sp.as_dict()) for sp in spans])
+            )
+        sections.append(sec)
+    return sections
 
 
-async def _adapt_section(pack: LessonPack, sec: AdaptedSection, provider: LLMProvider, settings: Settings, usage: UsageCounter, store: Store) -> None:
-    system = adapt_system(pack.language, pack.reading_level)
-    user = adapt_user(pack.title, sec.heading_en, sec.source_paragraphs, pack.reading_level)
-    out: AdaptOutput = await provider.structured(system=system, user=user, schema=AdaptOutput, effort=settings.effort, usage=usage)
-    if len(out.adapted_paragraphs) != len(sec.source_paragraphs):
-        # One retry with an explicit reminder; alignment powers the "show source" feature.
-        log.warning("section %s: %d adapted vs %d source paragraphs, retrying", sec.id, len(out.adapted_paragraphs), len(sec.source_paragraphs))
-        retry_user = user + (
-            f"\n\nIMPORTANT: your previous answer had {len(out.adapted_paragraphs)} paragraphs but the source has "
-            f"{len(sec.source_paragraphs)}. Return exactly {len(sec.source_paragraphs)} adapted paragraphs, one per [Pn]."
-        )
-        out = await provider.structured(system=system, user=retry_user, schema=AdaptOutput, effort=settings.effort, usage=usage)
-    sec.heading = out.heading.strip() or sec.heading_en
-    sec.adapted_paragraphs = [p.strip() for p in out.adapted_paragraphs]
-    sec.key_terms = out.key_terms
-    sec.status = "ready"
+def spans_of(p: Paragraph) -> list[MaskSpan]:
+    return [MaskSpan(token=m.token, text=m.text, kind=m.kind) for m in p.masks]
+
+
+def masked_source(p: Paragraph) -> str:
+    start = int(p.masks[0].token[3:-2]) if p.masks else 1
+    return mask(p.source, start_index=start)[0]
+
+
+# ------------------------------------------------------------------------- adapt
+
+
+def apply_adaptation(p: Paragraph, out: ParagraphOut, glossary: Glossary) -> None:
+    """Unmask the two rungs and record the terms and glosses the model reported."""
+    spans = spans_of(p)
+    p.r1 = unmask(out.r1_hindi.strip(), spans)
+    p.r2 = unmask(out.r2_simple_english.strip(), spans)
+    terms: dict[str, TermUse] = {}
+    for t in out.terms_used:
+        en, hi = t.en.strip(), t.hi.strip()
+        if not en or not hi:
+            continue
+        curated = glossary.get(en)
+        official = curated is not None and curated.hi == hi
+        terms.setdefault(normalise(en), TermUse(en=en, hi=hi, official=official))
+    p.terms = list(terms.values())
+    p.glosses = [Gloss(word=g.word.strip(), hi=g.hi.strip()) for g in out.glosses if g.word.strip() and g.hi.strip()]
+
+
+async def adapt_section(pack: LessonPack, sec: Section, provider: LLMProvider, settings: Settings, glossary: Glossary, usage: UsageCounter, store: Store) -> None:
+    paragraphs = [(p.id, masked_source(p)) for p in sec.paragraphs]
+    terms = glossary.terms_in("\n".join(p.source for p in sec.paragraphs))
+    system = adapt_system()
+    user = adapt_user(pack.title, sec.heading_en, terms, paragraphs)
+    try:
+        out: AdaptOutput = await provider.structured(system=system, user=user, schema=AdaptOutput, effort=settings.effort, usage=usage)
+        by_id = {po.id.strip(): po for po in out.paragraphs}
+        missing = [p.id for p in sec.paragraphs if p.id not in by_id]
+        if missing:
+            log.warning("section %s: paragraphs %s missing from output, retrying once", sec.id, missing)
+            retry = adapt_user(pack.title, sec.heading_en, terms, paragraphs, failures={pid: ["paragraph missing from output"] for pid in missing})
+            out2: AdaptOutput = await provider.structured(system=system, user=retry, schema=AdaptOutput, effort=settings.effort, usage=usage)
+            for po in out2.paragraphs:
+                by_id.setdefault(po.id.strip(), po)
+        for p in sec.paragraphs:
+            po = by_id.get(p.id)
+            if po is None:
+                p.checks = Checks(status="failed", failures=["paragraph missing from output"], attempts=2)
+                continue
+            apply_adaptation(p, po, glossary)
+            p.checks = Checks(status="ok", attempts=1)
+        sec.heading_hi = out.heading_hi.strip() or sec.heading_en
+        sec.status = "ready"
+    except Exception as exc:  # noqa: BLE001 - one bad section must not sink the chapter
+        log.exception("section %s failed", sec.id)
+        sec.status = "failed"
+        sec.error = f"{type(exc).__name__}: {exc}"
+        for p in sec.paragraphs:
+            p.checks = Checks(status="failed", failures=[sec.error], attempts=1)
     await store.save_lesson(pack)
 
 
-async def _verify_section(pack: LessonPack, sec: AdaptedSection, provider: LLMProvider, usage: UsageCounter, store: Store) -> None:
-    out: VerifyOutput = await provider.structured(
-        system=verify_system(pack.language),
-        user=verify_user(sec.heading_en, sec.source_paragraphs, sec.adapted_paragraphs),
-        schema=VerifyOutput,
-        effort="low",
-        max_tokens=4000,
-        usage=usage,
+# ------------------------------------------------------------------- aggregate
+
+
+def merge_terms(pack: LessonPack) -> list[TermUse]:
+    seen: dict[str, TermUse] = {}
+    for p in pack.paragraphs():
+        for t in p.terms:
+            key = normalise(t.en)
+            if key not in seen or (t.official and not seen[key].official):
+                seen[key] = t
+    return sorted(seen.values(), key=lambda t: t.en.lower())
+
+
+def compute_stats(pack: LessonPack) -> PackStats:
+    paras = pack.paragraphs()
+    return PackStats(
+        paragraphs=len(paras),
+        checks_ok_first_try=sum(1 for p in paras if p.checks.status == "ok"),
+        checks_ok_after_retry=sum(1 for p in paras if p.checks.status == "retried"),
+        needs_review=sum(1 for p in paras if p.checks.status in {"needs_review", "failed"}),
+        review_flags=sum(len(p.review_flags) for p in paras),
+        unofficial_terms=sum(1 for t in pack.glossary if not t.official),
     )
-    sec.fidelity = max(0.0, min(1.0, float(out.fidelity)))
-    sec.flagged_sentences = [s.strip() for s in out.flagged_sentences if s.strip()]
-    sec.missing_points = [s.strip() for s in out.missing_points if s.strip()]
-    sec.added_points = [s.strip() for s in out.added_points if s.strip()]
-    await store.save_lesson(pack)
+
+
+# ------------------------------------------------------------------------ driver
 
 
 async def run_pipeline(
@@ -87,83 +147,51 @@ async def run_pipeline(
     store: Store,
     settings: Settings,
     provider: LLMProvider | None = None,
-    verify_provider: LLMProvider | None = None,
+    glossary: Glossary | None = None,
 ) -> LessonPack:
     pack = await store.get_lesson(lesson_id)
     if pack is None:
         raise KeyError(lesson_id)
     provider = provider or make_provider(settings)
-    if verify_provider is None:
-        verify_provider = provider if settings.verify_model == provider.model else make_provider(settings, model=settings.verify_model)
+    glossary = glossary or Glossary.load(language=pack.language)
     usage = UsageCounter()
     started = time.time()
     pack.model = provider.model
     pack.provider = provider.name
     pack.error = None
+    pack.stage_seconds = {}
+    semaphore = asyncio.Semaphore(max(1, settings.max_concurrency))
+
+    async def guarded(coro_fn, *args):
+        async with semaphore:
+            await coro_fn(*args)
+
+    async def stage(name: str, work) -> None:
+        pack.stage = name
+        await store.save_lesson(pack)
+        t0 = time.time()
+        await work()
+        pack.stage_seconds[name] = round(time.time() - t0, 1)
+        pack.progress.append(name)
+
     try:
         pack.status = "processing"
-        pack.stage = "segment"
         pack.progress = []
-        sections = segment(pack.source_text, max_sections=settings.max_sections)
-        if not sections:
-            raise ValueError("No readable text found in this chapter")
-        pack.sections = [
-            AdaptedSection(id=f"S{i + 1}", index=i, heading_en=s.heading_en, source_paragraphs=s.paragraphs)
-            for i, s in enumerate(sections)
-        ]
-        pack.source_chars = len(pack.source_text)
-        pack.progress.append("segment")
-        pack.stage = "adapt"
-        await store.save_lesson(pack)
 
-        semaphore = asyncio.Semaphore(max(1, settings.max_concurrency))
+        async def do_segment():
+            pack.sections = build_sections(pack.source_text, max_sections=settings.max_sections)
+            pack.source_chars = len(pack.source_text)
+            if not pack.sections:
+                raise ValueError("No readable text found in this chapter")
 
-        async def guarded(coro_fn, *args):
-            async with semaphore:
-                await coro_fn(*args)
+        async def do_adapt():
+            await asyncio.gather(*(guarded(adapt_section, pack, sec, provider, settings, glossary, usage, store) for sec in pack.sections))
+            if all(sec.status == "failed" for sec in pack.sections):
+                raise RuntimeError(pack.sections[0].error or "every section failed")
 
-        await asyncio.gather(*(guarded(_adapt_section, pack, sec, provider, settings, usage, store) for sec in pack.sections))
-        pack.progress.append("adapt")
-
-        if not settings.skip_verify:
-            pack.stage = "verify"
-            await store.save_lesson(pack)
-            await asyncio.gather(*(guarded(_verify_section, pack, sec, verify_provider, usage, store) for sec in pack.sections))
-            pack.progress.append("verify")
-
-        pack.stage = "enrich"
-        await store.save_lesson(pack)
-        enrich: EnrichOutput = await provider.structured(
-            system=enrich_system(pack.language, pack.reading_level),
-            user=enrich_user(pack.title, _section_tuples(pack)),
-            schema=EnrichOutput,
-            effort="medium",
-            usage=usage,
-        )
-        pack.summary = enrich.summary
-        pack.examples = enrich.examples
-        pack.practice_mcqs = [q for q in enrich.practice_mcqs if len(q.options) >= 2 and 0 <= q.answer_index < len(q.options)]
-        pack.practice_short = enrich.practice_short
-        pack.glossary = merge_glossary(pack.sections)
-        pack.progress.append("enrich")
-
-        pack.stage = "assess"
-        await store.save_lesson(pack)
-        assess: AssessOutput = await provider.structured(
-            system=assess_system(pack.language),
-            user=assess_user(pack.title, _section_tuples(pack)),
-            schema=AssessOutput,
-            effort="medium",
-            usage=usage,
-        )
-        pack.study_pairs = [
-            p for p in assess.pairs
-            if len(p.before.options) >= 2 and len(p.after.options) >= 2
-            and 0 <= p.before.answer_index < len(p.before.options)
-            and 0 <= p.after.answer_index < len(p.after.options)
-        ]
-        pack.progress.append("assess")
-
+        await stage("segment", do_segment)
+        await stage("adapt", do_adapt)
+        pack.glossary = merge_terms(pack)
         pack.status = "ready"
         pack.stage = "done"
     except Exception as exc:  # noqa: BLE001 - report every failure on the lesson itself
@@ -171,6 +199,7 @@ async def run_pipeline(
         pack.status = "failed"
         pack.error = f"{type(exc).__name__}: {exc}"
     finally:
+        pack.stats = compute_stats(pack)
         usd, inr = estimate_cost(provider.model, usage, settings.usd_to_inr)
         pack.usage = Usage(
             calls=usage.calls,

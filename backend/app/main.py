@@ -13,14 +13,15 @@ from pathlib import Path
 
 from fastapi import FastAPI, File, Form, HTTPException, Request, UploadFile
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.responses import JSONResponse, Response, StreamingResponse
+from fastapi.responses import JSONResponse, StreamingResponse
 from fastapi.staticfiles import StaticFiles
 
-from .config import FRONTEND_DIR, LANGUAGES, READING_LEVELS, SAMPLE_DIR, Settings, get_settings
+from .config import FRONTEND_DIR, LANGUAGES, SAMPLE_DIR, Settings, get_settings
+from .glossary import Glossary
 from .llm import LLMError, LLMRefusal, UsageCounter, make_provider
 from .pipeline.extract import clean_text, extract_text, guess_title
 from .pipeline.runner import run_pipeline
-from .schemas import AskRequest, CreateLessonRequest, LessonPack, SubmitResultsRequest
+from .schemas import AskRequest, CreateLessonRequest, LessonPack
 from .storage import Store, load_lesson_json, new_lesson_id, now_iso
 from .tutor import answer_stream
 
@@ -55,7 +56,7 @@ def read_sample(sample_id: str) -> str:
 
 
 async def seed_sample_packs(store: Store) -> None:
-    """Load hand-checked, pre-generated Lesson Packs so the app demos without an API key."""
+    """Load hand-authored Lesson Packs so the app demos without credentials."""
     for path in sorted(SAMPLE_DIR.glob("lesson_pack_*.json")):
         try:
             pack = load_lesson_json(path)
@@ -64,7 +65,7 @@ async def seed_sample_packs(store: Store) -> None:
             continue
         pack.is_sample = True
         existing = await store.get_lesson(pack.id)
-        if existing is None:
+        if existing is None or existing.provider == "reference":
             await store.save_lesson(pack)
             log.info("seeded sample lesson pack %s (%s)", pack.id, pack.title)
 
@@ -81,16 +82,17 @@ def create_app(settings: Settings | None = None, store: Store | None = None) -> 
         app.state.settings = settings
         app.state.store = store
         app.state.provider = make_provider(settings)
+        app.state.glossaries = {code: Glossary.load(language=code) for code in LANGUAGES}
         app.state.tasks = set()
         if settings.provider == "mock":
-            log.warning("LLM_PROVIDER=mock: pipeline runs with placeholder content. Set ANTHROPIC_API_KEY (or `ant auth login` + LLM_PROVIDER=anthropic) for real output.")
+            log.warning("LLM_PROVIDER=mock: the pipeline runs with placeholder content. Set ANTHROPIC_API_KEY (or `ant auth login` + LLM_PROVIDER=anthropic) for real output.")
         else:
-            log.info("LLM provider: anthropic, model=%s, verify_model=%s, effort=%s", settings.model, settings.verify_model, settings.effort)
+            log.info("LLM provider: anthropic, model=%s, review_model=%s, effort=%s", settings.model, settings.review_model, settings.effort)
         yield
         for task in list(app.state.tasks):
             task.cancel()
 
-    app = FastAPI(title="Samajh API", version="0.1.0", lifespan=lifespan)
+    app = FastAPI(title="Samajh API", version="0.2.0", lifespan=lifespan)
     app.add_middleware(CORSMiddleware, allow_origins=["*"], allow_methods=["*"], allow_headers=["*"])
 
     def _schedule(coro) -> None:
@@ -98,46 +100,44 @@ def create_app(settings: Settings | None = None, store: Store | None = None) -> 
         app.state.tasks.add(task)
         task.add_done_callback(app.state.tasks.discard)
 
-    async def _start_lesson(title: str, text: str, language: str, reading_level: str) -> LessonPack:
+    def _run(pack_id: str, language: str) -> None:
+        _schedule(run_pipeline(pack_id, store, settings, provider=app.state.provider, glossary=app.state.glossaries[language]))
+
+    async def _start_lesson(title: str, text: str, language: str) -> LessonPack:
         if language not in LANGUAGES:
             raise HTTPException(400, f"Unsupported language '{language}'")
-        if reading_level not in READING_LEVELS:
-            raise HTTPException(400, f"Unsupported reading level '{reading_level}'")
         text = clean_text(text)
         if len(text) < MIN_TEXT_CHARS:
             raise HTTPException(400, f"Chapter text is too short ({len(text)} chars); paste at least {MIN_TEXT_CHARS}")
         if len(text) > MAX_TEXT_CHARS:
             raise HTTPException(400, f"Chapter text is too long ({len(text)} chars); the prototype caps at {MAX_TEXT_CHARS}. Split it into two.")
-        info = LANGUAGES[language]
         pack = LessonPack(
             id=new_lesson_id(),
             title=(title or guess_title(text)).strip()[:120],
             language=language,
-            language_name=info["name"],
-            language_native=info["native"],
-            reading_level=reading_level,
             created_at=now_iso(),
             source_text=text,
             source_chars=len(text),
             provider=settings.provider,
             model=settings.model if settings.provider != "mock" else "mock-model",
+            review_model=settings.review_model if settings.provider != "mock" else "mock-model",
         )
         await store.save_lesson(pack)
-        _schedule(run_pipeline(pack.id, store, settings, provider=app.state.provider))
+        _run(pack.id, language)
         return pack
 
     # ------------------------------------------------------------------ meta
     @app.get("/api/health")
     async def health():
-        return {"status": "ok", "provider": settings.provider, "model": settings.model, "verify_model": settings.verify_model}
+        return {"status": "ok", "provider": settings.provider, "model": settings.model, "review_model": settings.review_model}
 
     @app.get("/api/config")
     async def config():
         return {
             "provider": settings.provider,
             "model": settings.model,
-            "languages": [{"code": k, **v} for k, v in LANGUAGES.items()],
-            "reading_levels": [{"code": k, **v} for k, v in READING_LEVELS.items()],
+            "review_model": settings.review_model,
+            "languages": [{"code": k, **v, "glossary_terms": len(app.state.glossaries[k])} for k, v in LANGUAGES.items()],
             "limits": {"min_chars": MIN_TEXT_CHARS, "max_chars": MAX_TEXT_CHARS, "max_upload_mb": MAX_UPLOAD_BYTES // (1024 * 1024)},
         }
 
@@ -149,17 +149,12 @@ def create_app(settings: Settings | None = None, store: Store | None = None) -> 
     @app.post("/api/lessons", status_code=202)
     async def create_lesson(req: CreateLessonRequest):
         text = read_sample(req.sample_id) if req.sample_id else req.text
-        pack = await _start_lesson(req.title, text, req.language, req.reading_level)
+        pack = await _start_lesson(req.title, text, req.language)
         return {"id": pack.id, "status": pack.status, "title": pack.title}
 
     @app.post("/api/lessons/upload", status_code=202)
-    async def upload_lesson(
-        file: UploadFile = File(...),
-        language: str = Form("hi"),
-        reading_level: str = Form("standard"),
-        title: str = Form(""),
-    ):
-        data = await file.read()
+    async def upload_lesson(file: UploadFile = File(...), language: str = Form("hi"), title: str = Form("")):
+        data = await file.read()  # the bytes are used once for extraction and never stored
         if len(data) > MAX_UPLOAD_BYTES:
             raise HTTPException(413, "File larger than 10 MB")
         content_type = (file.content_type or "").lower()
@@ -175,7 +170,7 @@ def create_app(settings: Settings | None = None, store: Store | None = None) -> 
             raise HTTPException(502, str(exc)) from exc
         except ValueError as exc:
             raise HTTPException(400, str(exc)) from exc
-        pack = await _start_lesson(title or Path(file.filename or "").stem.replace("_", " "), text, language, reading_level)
+        pack = await _start_lesson(title or Path(file.filename or "").stem.replace("_", " "), text, language)
         return {"id": pack.id, "status": pack.status, "title": pack.title, "chars": len(text)}
 
     @app.get("/api/lessons")
@@ -212,7 +207,7 @@ def create_app(settings: Settings | None = None, store: Store | None = None) -> 
         pack.status = "queued"
         pack.stage = "queued"
         await store.save_lesson(pack)
-        _schedule(run_pipeline(pack.id, store, settings, provider=app.state.provider))
+        _run(pack.id, pack.language)
         return {"id": pack.id, "status": "queued"}
 
     # ----------------------------------------------------------------- tutor
@@ -223,7 +218,7 @@ def create_app(settings: Settings | None = None, store: Store | None = None) -> 
             raise HTTPException(404, "Lesson not found")
         if not req.question.strip():
             raise HTTPException(400, "Question is empty")
-        if not any(sec.adapted_paragraphs for sec in pack.sections):
+        if not any(p.r1 for p in pack.paragraphs()):
             raise HTTPException(409, "Lesson is not ready yet")
         usage = UsageCounter()
 
@@ -232,39 +227,10 @@ def create_app(settings: Settings | None = None, store: Store | None = None) -> 
                 async for chunk in answer_stream(pack, req, store, app.state.provider, settings, usage_out=usage):
                     yield f"data: {json.dumps({'delta': chunk}, ensure_ascii=False)}\n\n"
                 yield f"data: {json.dumps({'done': True, 'usage': usage.__dict__}, ensure_ascii=False)}\n\n"
-            except LLMRefusal as exc:
-                yield f"data: {json.dumps({'error': str(exc)}, ensure_ascii=False)}\n\n"
             except LLMError as exc:
                 yield f"data: {json.dumps({'error': str(exc)}, ensure_ascii=False)}\n\n"
 
-        return StreamingResponse(
-            event_stream(),
-            media_type="text/event-stream",
-            headers={"Cache-Control": "no-cache", "X-Accel-Buffering": "no"},
-        )
-
-    # ----------------------------------------------------------- measurement
-    @app.post("/api/lessons/{lesson_id}/results", status_code=201)
-    async def submit_results(lesson_id: str, req: SubmitResultsRequest):
-        pack = await store.get_lesson(lesson_id)
-        if pack is None:
-            raise HTTPException(404, "Lesson not found")
-        if not req.answers:
-            raise HTTPException(400, "No answers submitted")
-        attempt_id = await store.add_results(lesson_id, req)
-        return {"attempt_id": attempt_id, "report": await store.report(lesson_id)}
-
-    @app.get("/api/lessons/{lesson_id}/report")
-    async def lesson_report(lesson_id: str):
-        return await store.report(lesson_id)
-
-    @app.get("/api/report")
-    async def global_report():
-        return await store.report(None)
-
-    @app.get("/api/report.csv")
-    async def report_csv():
-        return Response(content=await store.results_csv(), media_type="text/csv", headers={"Content-Disposition": "attachment; filename=samajh_results.csv"})
+        return StreamingResponse(event_stream(), media_type="text/event-stream", headers={"Cache-Control": "no-cache", "X-Accel-Buffering": "no"})
 
     @app.exception_handler(LLMError)
     async def llm_error_handler(_: Request, exc: LLMError):
