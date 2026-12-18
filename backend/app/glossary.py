@@ -1,0 +1,134 @@
+"""Curated Hindi terminology: loader, matcher and prompt helper.
+
+The file lives at backend/glossary/hi.csv (see the README beside it). Matching is by whole word,
+case-insensitive, tolerant of a plural suffix (reactants, formulae), longest term first, so "double displacement reaction"
+is not also counted as "displacement reaction".
+"""
+from __future__ import annotations
+
+import csv
+import re
+from dataclasses import dataclass, field
+from pathlib import Path
+
+from .config import GLOSSARY_DIR
+
+STATUSES = {"curated", "verified", "unofficial"}
+_DEVANAGARI = re.compile(r"[\u0900-\u097F]")
+
+
+@dataclass(frozen=True)
+class Term:
+    en: str
+    hi: str
+    source: str = ""
+    status: str = "curated"
+    notes: str = ""
+
+    @property
+    def official(self) -> bool:
+        return self.status in {"curated", "verified"}
+
+
+@dataclass
+class TermHit:
+    term: Term
+    start: int
+    end: int
+    matched: str
+
+
+def normalise(en: str) -> str:
+    return re.sub(r"\s+", " ", en.strip().lower().replace("‐", "-").replace("–", "-"))
+
+
+def _pattern(en: str) -> re.Pattern[str]:
+    words = [re.escape(w) for w in normalise(en).split(" ")]
+    body = r"[\s-]+".join(words)
+    return re.compile(rf"(?<![A-Za-z]){body}(?:e?s|e)?(?![A-Za-z])", re.IGNORECASE)
+
+
+@dataclass
+class Glossary:
+    terms: list[Term] = field(default_factory=list)
+    language: str = "hi"
+
+    def __post_init__(self) -> None:
+        self._by_en: dict[str, Term] = {}
+        self._patterns: list[tuple[Term, re.Pattern[str]]] = []
+        for term in self.terms:
+            self._index(term)
+
+    def _index(self, term: Term) -> None:
+        key = normalise(term.en)
+        self._by_en[key] = term
+        self._patterns.append((term, _pattern(term.en)))
+        self._patterns.sort(key=lambda tp: -len(normalise(tp[0].en)))
+
+    def __len__(self) -> int:
+        return len(self.terms)
+
+    def get(self, en: str) -> Term | None:
+        key = normalise(en)
+        if key in self._by_en:
+            return self._by_en[key]
+        if key.endswith("es") and key[:-2] in self._by_en:
+            return self._by_en[key[:-2]]
+        if key.endswith(("s", "e")) and key[:-1] in self._by_en:
+            return self._by_en[key[:-1]]
+        return None
+
+    def find(self, text: str) -> list[TermHit]:
+        """Terms present in `text`, each occurrence owned by the longest matching term, in text order."""
+        taken: list[tuple[int, int]] = []
+        hits: list[TermHit] = []
+        for term, pattern in self._patterns:
+            for m in pattern.finditer(text):
+                s, e = m.span()
+                if all(e <= ts or s >= te for ts, te in taken):
+                    taken.append((s, e))
+                    hits.append(TermHit(term=term, start=s, end=e, matched=m.group(0)))
+        hits.sort(key=lambda h: h.start)
+        return hits
+
+    def terms_in(self, text: str) -> list[Term]:
+        """Distinct terms present in `text`, in order of first appearance."""
+        seen: dict[str, Term] = {}
+        for hit in self.find(text):
+            seen.setdefault(normalise(hit.term.en), hit.term)
+        return list(seen.values())
+
+    def add(self, term: Term) -> Term:
+        """Add a term for this run only (used for model-proposed `unofficial` terms)."""
+        existing = self.get(term.en)
+        if existing:
+            return existing
+        self.terms.append(term)
+        self._index(term)
+        return term
+
+    @staticmethod
+    def prompt_lines(terms: list[Term]) -> str:
+        return "\n".join(f"- {t.en} = {t.hi}" for t in terms)
+
+    @classmethod
+    def load(cls, path: Path | None = None, language: str = "hi") -> "Glossary":
+        path = path or (GLOSSARY_DIR / f"{language}.csv")
+        terms: list[Term] = []
+        seen: set[str] = set()
+        with open(path, encoding="utf-8", newline="") as fh:
+            for row in csv.DictReader(fh):
+                en = normalise(row.get("en", ""))
+                hi = (row.get("hi") or "").strip()
+                status = (row.get("status") or "curated").strip()
+                if not en or not hi:
+                    raise ValueError(f"{path.name}: row with empty en/hi: {row}")
+                if en in seen:
+                    raise ValueError(f"{path.name}: duplicate term {en!r}")
+                if status not in STATUSES:
+                    raise ValueError(f"{path.name}: bad status {status!r} for {en!r}")
+                if language == "hi" and not _DEVANAGARI.search(hi):
+                    raise ValueError(f"{path.name}: Hindi column for {en!r} is not Devanagari: {hi!r}")
+                seen.add(en)
+                terms.append(Term(en=en, hi=hi, source=(row.get("source") or "").strip(), status=status, notes=(row.get("notes") or "").strip()))
+        return cls(terms=terms, language=language)

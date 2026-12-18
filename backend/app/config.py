@@ -9,6 +9,7 @@ BACKEND_DIR = Path(__file__).resolve().parent.parent
 ROOT_DIR = BACKEND_DIR.parent
 FRONTEND_DIR = ROOT_DIR / "frontend"
 SAMPLE_DIR = BACKEND_DIR / "sample_data"
+GLOSSARY_DIR = BACKEND_DIR / "glossary"
 
 
 def _load_dotenv(path: Path) -> None:
