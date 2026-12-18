@@ -99,8 +99,22 @@ def test_events_report_and_csv(client):
     assert report["concepts"]["state symbols"]["language"] == 1 and report["concepts"]["precipitation"]["concept"] == 1
     assert client.get("/api/report").json()["events"] == 6
 
+    # Pilot arms: reading-time events count as time on the section, not as answers.
+    pilot = [
+        _event(10, phase="pilot_reading", item_id="", concept="", paragraph_id="P1", lang="hi", correct=True, ms=90000, arm="samajh", rung_before=None, rung_after=None),
+        _event(11, phase="pilot", item_id="T1", concept="teacher", arm="samajh", correct=True, ms=5000, rung_before=None, rung_after=None),
+        _event(12, phase="pilot", item_id="T2", concept="teacher", arm="samajh", correct=False, ms=7000, rung_before=None, rung_after=None),
+        _event(13, phase="pilot_reading", item_id="", concept="", paragraph_id="P6", lang="en", correct=True, ms=120000, arm="english", rung_before=None, rung_after=None),
+        _event(14, phase="pilot", item_id="T3", concept="teacher", arm="english", correct=False, ms=9000, rung_before=None, rung_after=None),
+    ]
+    client.post(f"/api/lessons/{lesson}/events", json={"participant": "P08", "events": pilot})
+    arms = client.get(f"/api/lessons/{lesson}/report").json()["arms"]
+    assert arms["samajh"] == {"participants": 1, "asked": 2, "correct": 1, "accuracy_pct": 50.0, "avg_s": 6.0, "reading_n": 1, "reading_avg_s": 90.0}
+    assert arms["english"]["asked"] == 1 and arms["english"]["reading_avg_s"] == 120.0
+    assert client.get(f"/api/lessons/{lesson}/report").json()["by_lang"]["en"]["asked"] == 7, "reading events are not answers"
+
     csv_text = client.get(f"/api/report.csv?lesson={lesson}").text
-    assert csv_text.startswith("event_id,lesson_id,participant") and csv_text.count("\n") == 7
+    assert csv_text.startswith("event_id,lesson_id,participant") and csv_text.count("\n") == 12
     assert "P07" in csv_text and "name" not in csv_text.split("\n")[0]
 
     assert client.post(f"/api/lessons/{lesson}/events", json={"participant": "P07", "events": []}).status_code == 400

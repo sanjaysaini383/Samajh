@@ -10,7 +10,10 @@ import { renderReader, renderGlossary, stopSpeech } from './reader.js';
 import { renderAsk } from './ask.js';
 import { renderReview } from './teacher.js';
 import { renderCheck } from './check.js';
-import { sync as syncEvents } from './events.js';
+import { sync as syncEvents, onSync, pendingCount } from './events.js';
+import { renderPlacement, placementPrompt } from './placement.js';
+import { renderProgress } from './progress.js';
+import { renderPilot } from './pilot.js';
 
 const main = document.getElementById('main');
 const banner = document.getElementById('banner');
@@ -169,8 +172,11 @@ async function renderLessonList(container) {
 
 /* ------------------------------------------------------------------ lesson */
 export const TABS = [
-  { id: 'read', label: 'tab_read', render: (root, pack, ctx) => renderReader(root, pack, { onAsk: (pid, rung) => ctx.go('ask', { pid, rung }) }) },
+  { id: 'read', label: 'tab_read', render: (root, pack, ctx) => { const prompt = placementPrompt(pack, ctx); if (prompt) root.append(prompt); renderReader(root, pack, { onAsk: (pid, rung) => ctx.go('ask', { pid, rung }) }); } },
   { id: 'check', label: 'tab_check', render: (root, pack, ctx) => renderCheck(root, pack, ctx) },
+  { id: 'progress', label: 'tab_progress', render: (root, pack, ctx) => renderProgress(root, pack, ctx) },
+  { id: 'place', label: 'placement_title', hidden: true, render: (root, pack, ctx) => renderPlacement(root, pack, ctx) },
+  { id: 'pilot', label: 'pilot_title', hidden: true, render: (root, pack, ctx) => renderPilot(root, pack, ctx) },
   { id: 'terms', label: 'tab_glossary', render: (root, pack, ctx) => renderGlossary(root, pack, ctx.glossaryTerms) },
   { id: 'ask', label: 'tab_ask', render: (root, pack, ctx, params) => renderAsk(root, pack, { paragraphId: params.pid || '', rung: params.rung ? Number(params.rung) : null, onCite: (pid) => ctx.go('read', { pid }) }) },
   { id: 'review', label: 'tab_review', render: (root, pack) => renderReview(root, pack) },
@@ -212,6 +218,9 @@ async function renderLesson(id, tabId = 'read', params = {}) {
   };
 
   main.replaceChildren();
+  const pendingBadge = el('span', { class: 'badge badge-warn', hidden: true });
+  const drawPending = async () => { const n = await pendingCount(); pendingBadge.textContent = t('pending_events', { n }); pendingBadge.hidden = !n; };
+  drawPending();
   const head = el('div', { class: 'lesson-head' },
     el('h1', {}, pack.title),
     el('div', { class: 'lesson-meta' },
@@ -219,20 +228,23 @@ async function renderLesson(id, tabId = 'read', params = {}) {
       el('span', {}, `${pack.sections.length} · ${pack.stats.paragraphs} ${t('paragraphs')} · ${pack.items.length} ${t('items')}`),
       pack.stats.needs_review ? el('span', { class: 'badge badge-bad' }, `${pack.stats.needs_review} ${t('needs_review_n')}`) : null,
       pack.stats.review_flags ? el('span', { class: 'badge badge-warn' }, `${pack.stats.review_flags} ${t('flagged').toLowerCase()}`) : null,
-      session.participant ? el('span', { class: 'badge' }, session.participant) : null));
+      session.participant ? el('span', { class: 'badge' }, session.participant) : null,
+      pendingBadge));
   main.append(head);
   if (pack.status === 'failed') {
     main.append(el('div', { class: 'card' }, el('p', { class: 'badge badge-bad' }, t('status_failed')), el('p', {}, pack.error || ''),
       el('button', { class: 'btn', type: 'button', onclick: async () => { await api.retry(id); renderLesson(id, tabId, params); } }, t('retry'))));
   }
 
-  const tabs = el('div', { class: 'tabs', role: 'tablist' }, TABS.map((x) => el('a', { class: 'tab', role: 'tab', href: `#/lesson/${id}/${x.id}`, 'aria-selected': String(x.id === tab.id) }, t(x.label))));
+  const tabs = el('div', { class: 'tabs', role: 'tablist' }, TABS.filter((x) => !x.hidden || x.id === tab.id).map((x) => el('a', { class: 'tab', role: 'tab', href: `#/lesson/${id}/${x.id}`, 'aria-selected': String(x.id === tab.id) }, t(x.label))));
   main.append(tabs);
   const progress = pack.status === 'queued' || pack.status === 'processing' ? progressBlock(pack) : null;
   if (progress) main.append(progress);
 
   const body = el('div', { class: 'tab-body', id: 'tab-body' });
   main.append(body);
+  const offSync = onSync(drawPending);
+  body.addEventListener('samajh:leave', offSync, { once: true });
   await tab.render(body, pack, ctx, params);
   if (params.pid && tab.id === 'read') {
     const target = document.getElementById(`para-${params.pid}`);

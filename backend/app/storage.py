@@ -178,10 +178,17 @@ class Store:
         by_lang: dict[str, dict] = {}
         diagnoses = {"language": 0, "concept": 0}
         concepts: dict[str, dict] = defaultdict(lambda: {"en_asked": 0, "en_correct": 0, "hi_asked": 0, "hi_correct": 0, "language": 0, "concept": 0})
-        arms: dict[str, dict] = defaultdict(lambda: {"participants": set(), "asked": 0, "correct": 0, "ms": 0})
+        arms: dict[str, dict] = defaultdict(lambda: {"participants": set(), "asked": 0, "correct": 0, "ms": 0, "reading_n": 0, "reading_ms": 0})
         latest_rung: dict[tuple[str, str], int] = {}
         for e in events:
             lang = e["lang"] or "en"
+            if e["phase"] == "pilot_reading":  # time on the section, not an answer
+                if e["arm"]:
+                    a = arms[e["arm"]]
+                    a["participants"].add(e["participant"])
+                    a["reading_n"] += 1
+                    a["reading_ms"] += e["ms"]
+                continue
             slot = by_lang.setdefault(lang, {"asked": 0, "correct": 0, "ms": 0})
             slot["asked"] += 1
             slot["correct"] += e["correct"]
@@ -211,7 +218,15 @@ class Store:
             slot.pop("ms")
         arm_out = {}
         for name, a in arms.items():
-            arm_out[name] = {"participants": len(a["participants"]), "asked": a["asked"], "correct": a["correct"], "accuracy_pct": round(a["correct"] / a["asked"] * 100, 1) if a["asked"] else 0.0, "avg_s": round(a["ms"] / a["asked"] / 1000, 1) if a["asked"] else 0.0}
+            arm_out[name] = {
+                "participants": len(a["participants"]),
+                "asked": a["asked"],
+                "correct": a["correct"],
+                "accuracy_pct": round(a["correct"] / a["asked"] * 100, 1) if a["asked"] else 0.0,
+                "avg_s": round(a["ms"] / a["asked"] / 1000, 1) if a["asked"] else 0.0,
+                "reading_n": a["reading_n"],
+                "reading_avg_s": round(a["reading_ms"] / a["reading_n"] / 1000, 1) if a["reading_n"] else 0.0,
+            }
         reviews = await self.review_counts(lesson_id)
         return {
             "lesson_id": lesson_id,

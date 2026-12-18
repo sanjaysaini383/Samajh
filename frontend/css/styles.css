@@ -224,6 +224,22 @@ details summary { cursor: pointer; font-weight: 600; }
 .glossed { background: var(--surface); border-radius: 8px; padding: .5rem .7rem; margin: .5rem 0; }
 .glossed p { margin: .2rem 0; }
 
+/* Progress map */
+.placement-prompt { border-color: var(--teal); }
+.progress-section h3 { margin: 0 0 .5rem; }
+.progress-row { display: grid; grid-template-columns: auto auto 1fr auto; gap: .5rem; align-items: center; padding: .45rem 0; border-top: 1px solid var(--line); }
+.progress-row:first-of-type { border-top: 0; }
+.progress-row .pid { text-decoration: none; }
+.progress-row select { min-height: 36px; padding: .2rem .4rem; width: auto; font-size: .88rem; }
+.progress-row .markers { margin-left: 0; }
+.rungbar { display: inline-flex; border-radius: 6px; overflow: hidden; border: 1px solid var(--line); }
+.rungbar .seg { width: 1.6rem; text-align: center; font-size: .78rem; font-weight: 700; color: var(--muted); background: var(--surface); border-right: 1px solid var(--line); line-height: 1.5rem; }
+.rungbar .seg:last-child { border-right: 0; }
+.rungbar .seg.on { background: var(--teal-soft); color: var(--teal); }
+.rungbar .seg.now { background: var(--navy); color: #fff; }
+.pilot-reading { margin: .6rem 0; }
+@media (max-width: 480px) { .progress-row { grid-template-columns: auto 1fr auto; } .progress-row .markers { grid-column: 1 / -1; } }
+
 /* Toast */
 .toast { position: fixed; left: 50%; bottom: 1.2rem; transform: translateX(-50%); background: var(--navy); color: #fff; padding: .7rem 1rem; border-radius: 10px; box-shadow: var(--shadow); max-width: 92vw; z-index: 50; }
 .toast.err { background: var(--bad); }
