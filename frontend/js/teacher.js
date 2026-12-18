@@ -27,6 +27,7 @@ function statCard(pack) {
     [t('flagged'), s.review_flags ?? 0],
     [t('unofficial'), s.unofficial_terms ?? 0],
     [t('items'), s.items ?? 0],
+    [t('items_flagged'), s.items_flagged ?? 0],
     [t('reviewed'), s.teacher_reviewed ?? 0],
     [t('teacher_corrected'), s.teacher_corrected ?? 0],
   ];
@@ -57,6 +58,12 @@ export async function renderReview(root, pack) {
     statCard(pack),
     el('label', { for: 'reviewer' }, t('reviewer')), reviewer, counts);
   root.append(head);
+
+  const flaggedItems = (pack.items || []).filter((it) => it.answerability === 'flagged');
+  if (flaggedItems.length) {
+    root.append(el('div', { class: 'card' }, el('h3', {}, t('flagged_items_title')), el('p', { class: 'muted small' }, t('flagged_items_help')),
+      el('ul', { class: 'flags' }, flaggedItems.map((it) => el('li', {}, el('b', {}, `${it.id} · ${it.concept}: `), it.en.stem, ' ', el('span', { class: 'muted' }, (it.problems || []).join('; ')))))));
+  }
 
   const paras = paragraphsOf(pack).filter((p) => p.r1).map((p, i) => ({ p, i })).sort((a, b) => order(a.p) - order(b.p) || a.i - b.i);
   for (const { p } of paras) {

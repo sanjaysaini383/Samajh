@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { placementRung, pickPlacementItems, nextRung, diagnose, afterEnglish, afterHindi, afterSibling, afterReask, optionOrder, orderItems, progressRows, clampRung } from '../js/learner.js';
+import { usableItems, placementRung, pickPlacementItems, nextRung, diagnose, afterEnglish, afterHindi, afterSibling, afterReask, optionOrder, orderItems, progressRows, clampRung } from '../js/learner.js';
 
 test('placement: 0-2 correct of 5 start at rung 1, 3 at rung 2, 4-5 at rung 3', () => {
   assert.deepEqual([0, 1, 2, 3, 4, 5].map((c) => placementRung(c, 5)), [1, 1, 1, 2, 3, 3]);
@@ -70,4 +70,11 @@ test('progress rows: rung per paragraph with manual flag and diagnosis counts', 
   assert.equal(rows[1].rung, 3);
   assert.equal(rows[1].manual, true);
   assert.equal(rows[1].needs_review, true);
+});
+
+test('flagged items are never asked, in placement or in the check', () => {
+  const items = [{ id: 'I1', section_id: 'S1', concept: 'a', answerability: 'ok' }, { id: 'I2', section_id: 'S1', concept: 'b', answerability: 'flagged' }, { id: 'I3', section_id: 'S2', concept: 'c' }];
+  assert.deepEqual(usableItems(items).map((i) => i.id), ['I1', 'I3']);
+  assert.deepEqual(pickPlacementItems(items, 5).map((i) => i.id), ['I1', 'I3']);
+  assert.deepEqual(orderItems(items).map((i) => i.id), ['I1', 'I3']);
 });

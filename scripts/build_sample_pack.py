@@ -275,7 +275,7 @@ def build() -> LessonPack:
         language="hi",
         status="ready",
         stage="done",
-        progress=["segment", "adapt", "review", "items"],
+        progress=["segment", "adapt", "review", "items", "answerability"],
         created_at="2026-12-18T00:00:00+00:00",
         source_text=text,
         source_chars=len(text),
@@ -290,6 +290,7 @@ def build() -> LessonPack:
     by_id = {sec.id: sec for sec in sections}
     for n, (section_id, out) in enumerate(ITEMS, start=1):
         built = build_item(out, by_id[section_id], order, n)
+        built.answerability = "skipped"  # hand-written; the second-model check is for generated items
         assert not built.problems, f"item {n}: {built.problems}"
         pack.items.append(built)
     pack.glossary = merge_terms(pack)

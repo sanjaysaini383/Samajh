@@ -1,14 +1,15 @@
 import asyncio
+from dataclasses import replace
 from pathlib import Path
 
 import pytest
 
-from app.config import GLOSSARY_DIR, get_settings
+from app.config import GLOSSARY_DIR, SAMPLE_DIR, get_settings
 from app.glossary import Glossary
 from app.llm.base import UsageCounter
 from app.llm.mock_provider import MockProvider
 from app.pipeline.runner import build_sections, estimate_cost, masked_source, merge_terms, run_pipeline
-from app.schemas import LessonPack, Paragraph, Section, TermUse
+from app.schemas import AnswerabilityOutput, LessonPack, Paragraph, Section, TermUse
 from app.storage import Store, now_iso
 
 SAMPLE = Path(__file__).resolve().parent.parent / "sample_data" / "chemical_reactions.en.txt"
@@ -52,7 +53,7 @@ def test_full_pipeline_with_mock(store, settings, glossary):
     asyncio.run(store.save_lesson(pack))
     result = asyncio.run(run_pipeline("t1", store, settings, provider=MockProvider(), glossary=glossary))
     assert result.status == "ready", result.error
-    assert result.progress == ["segment", "adapt", "review", "items"]
+    assert result.progress == ["segment", "adapt", "review", "items", "answerability"]
     assert result.sections and all(s.status == "ready" for s in result.sections)
     assert all(s.heading_hi for s in result.sections)
     for p in result.paragraphs():
@@ -66,8 +67,8 @@ def test_full_pipeline_with_mock(store, settings, glossary):
     assert any(t.en == "chemical reaction" and t.hi == "रासायनिक अभिक्रिया" and t.official for t in p1.terms)
     assert result.glossary and all(t.official for t in result.glossary)
     assert result.stats.paragraphs == len(result.paragraphs())
-    assert result.usage.calls == 3 * len(result.sections)  # adapt, review and items calls per section
-    assert set(result.stage_seconds) == {"segment", "adapt", "review", "items"}
+    assert result.usage.calls == 4 * len(result.sections)  # adapt, review and items calls per section
+    assert set(result.stage_seconds) == {"segment", "adapt", "review", "items", "answerability"}
     assert len(result.items) == 2 * len(result.sections) and result.stats.items == len(result.items)
     assert [it.id for it in result.items] == [f"I{i}" for i in range(1, len(result.items) + 1)]
     order = [p.id for p in result.paragraphs()]
@@ -127,3 +128,32 @@ def test_estimate_cost():
     assert usd == 0.6
     assert inr == 51.0
     assert estimate_cost("unknown-model", usage, 85) == (0.0, 0.0)
+
+
+class WrongKeyAnswerer(MockProvider):
+    """Answers the first item of every section with a different option than its key."""
+
+    async def structured(self, *, schema, **kw):
+        out = await super().structured(schema=schema, **kw)
+        if schema is AnswerabilityOutput and out.answers:
+            first = out.answers[0]
+            first.answer_index = (first.answer_index + 1) % 4
+            first.note = "[mock] the second option reads as equally right"
+        return out
+
+
+@pytest.mark.asyncio
+async def test_item_a_second_reader_answers_differently_is_flagged(tmp_path):
+    settings = replace(get_settings(), db_path=tmp_path / "flag.db", max_concurrency=1)
+    store = Store(settings.db_path)
+    await store.init()
+    pack = LessonPack(id="t3", title="Motion", language="hi", created_at="2026-01-01T00:00:00Z", source_text=(SAMPLE_DIR / "motion.en.txt").read_text(encoding="utf-8"))
+    await store.save_lesson(pack)
+    provider = WrongKeyAnswerer()
+    result = await run_pipeline("t3", store, settings, provider=provider, glossary=Glossary.load(), review_provider=provider)
+    assert result.status == "ready"
+    flagged = [it for it in result.items if it.answerability == "flagged"]
+    assert flagged and all(any("picked" in pr and "the key is" in pr for pr in it.problems) for it in flagged), [it.problems for it in flagged]
+    assert len(flagged) == len(result.sections), "one per section"
+    assert all(it.answerability == "ok" for it in result.items if it not in flagged)
+    assert result.stats.items_flagged == len(flagged)

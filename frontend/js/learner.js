@@ -27,10 +27,15 @@ export function placementRung(correct, total = PLACEMENT_SIZE) {
   return 3;
 }
 
+/* Items a learner may be asked: a second model could answer them from their paragraphs with the same key. */
+export function usableItems(items) {
+  return (items || []).filter((it) => it.answerability !== 'flagged');
+}
+
 /* Picks up to n items spread across the chapter: one per section first, in chapter order, then fill. */
 export function pickPlacementItems(items, n = PLACEMENT_SIZE) {
   const bySection = new Map();
-  for (const it of items) {
+  for (const it of usableItems(items)) {
     if (!bySection.has(it.section_id)) bySection.set(it.section_id, []);
     bySection.get(it.section_id).push(it);
   }
@@ -100,7 +105,7 @@ export function optionOrder(itemId, count = 4) {
 export function orderItems(items, concepts = {}) {
   const open = [];
   const done = [];
-  for (const it of items) ((concepts[it.concept] || {}).status === 'ok' ? done : open).push(it);
+  for (const it of usableItems(items)) ((concepts[it.concept] || {}).status === 'ok' ? done : open).push(it);
   return [...open, ...done];
 }
 

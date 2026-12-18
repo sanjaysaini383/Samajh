@@ -85,6 +85,22 @@ class ItemsOutput(BaseModel):
 
 
 # --------------------------------------------------------------------------------------
+# LLM output: answerability check of items by a second model
+# --------------------------------------------------------------------------------------
+
+
+class ItemAnswerOut(BaseModel):
+    item_id: str = Field(description="The item id from the input, e.g. I3")
+    answerable: bool = Field(description="True when the paragraphs alone contain what the question needs and the wording does not give the answer away")
+    answer_index: int = Field(description="0 to 3: the option the paragraphs support; -1 when not answerable")
+    note: str = Field(default="", description="One line when not answerable or when two options were close; otherwise empty")
+
+
+class AnswerabilityOutput(BaseModel):
+    answers: list[ItemAnswerOut] = Field(description="One entry per input item, same ids")
+
+
+# --------------------------------------------------------------------------------------
 # Lesson Pack (stored and served)
 # --------------------------------------------------------------------------------------
 
@@ -177,6 +193,7 @@ class Item(BaseModel):
     sibling: ItemText  # a second English item on the concept, asked after a "language" diagnosis
     sibling_answer_index: int
     problems: list[str] = []  # validator notes that did not make the item unusable
+    answerability: str = "pending"  # pending | ok | flagged (a second model could not answer it, or picked another key) | skipped
 
 
 class PackStats(BaseModel):
@@ -189,6 +206,7 @@ class PackStats(BaseModel):
     items: int = 0
     teacher_reviewed: int = 0
     teacher_corrected: int = 0
+    items_flagged: int = 0
 
 
 class Usage(BaseModel):

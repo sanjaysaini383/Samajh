@@ -182,7 +182,7 @@ export const TABS = [
   { id: 'review', label: 'tab_review', render: (root, pack) => renderReview(root, pack) },
 ];
 
-const STAGES = ['segment', 'adapt', 'review', 'items'];
+const STAGES = ['segment', 'adapt', 'review', 'items', 'answerability'];
 
 function progressBlock(pack) {
   const done = new Set(pack.progress || []);

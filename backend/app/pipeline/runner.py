@@ -16,8 +16,8 @@ import time
 from ..config import MODEL_PRICES_USD_PER_MTOK, Settings
 from ..glossary import Glossary, normalise
 from ..llm import LLMProvider, UsageCounter, make_provider
-from ..prompts import adapt_system, adapt_user, items_system, items_user, review_system, review_user
-from ..schemas import AdaptOutput, Checks, Gloss, Item, ItemsOutput, LessonPack, MaskSpanModel, PackStats, Paragraph, ParagraphOut, ReviewFlag, ReviewOutput, Section, TermUse, Usage
+from ..prompts import adapt_system, adapt_user, items_system, items_user, review_system, review_user, answerability_system, answerability_user
+from ..schemas import AnswerabilityOutput, AdaptOutput, Checks, Gloss, Item, ItemsOutput, LessonPack, MaskSpanModel, PackStats, Paragraph, ParagraphOut, ReviewFlag, ReviewOutput, Section, TermUse, Usage
 from ..storage import Store
 from .checks import check_paragraph
 from .items import InvalidItem, build_item
@@ -197,6 +197,45 @@ async def items_section(pack: LessonPack, sec: Section, provider: LLMProvider, s
     return items
 
 
+# ---------------------------------------------------------------- answerability
+
+
+async def answerability_section(pack: LessonPack, sec: Section, provider: LLMProvider, usage: UsageCounter, store: Store) -> None:
+    """A second model answers each item from its paragraphs alone. An item it cannot answer, or
+    answers differently from the key, is flagged and kept out of the check loop; a teacher sees it."""
+    items = [it for it in pack.items if it.section_id == sec.id]
+    if not items:
+        return
+    by_id = {p.id: p for p in pack.paragraphs()}
+    payload = [(it.id, " ".join(by_id[pid].source for pid in it.paragraph_ids if pid in by_id), it.en.stem, it.en.options) for it in items]
+    try:
+        out: AnswerabilityOutput = await provider.structured(system=answerability_system(), user=answerability_user(pack.title, payload), schema=AnswerabilityOutput, effort="low", usage=usage)
+    except Exception as exc:  # noqa: BLE001
+        log.exception("answerability for section %s failed", sec.id)
+        sec.error = f"answerability: {type(exc).__name__}: {exc}"
+        for it in items:
+            it.answerability = "skipped"
+        await store.save_lesson(pack)
+        return
+    answers = {a.item_id.strip(): a for a in out.answers}
+    for it in items:
+        a = answers.get(it.id)
+        if a is None:
+            it.answerability = "skipped"
+            continue
+        note = f": {a.note.strip()}" if a.note.strip() else ""
+        if not a.answerable:
+            it.answerability = "flagged"
+            it.problems.append(f"answerability: not answerable from its paragraphs{note}")
+        elif a.answer_index != it.answer_index:
+            picked = "ABCD"[a.answer_index] if 0 <= a.answer_index < 4 else str(a.answer_index)
+            it.answerability = "flagged"
+            it.problems.append(f"answerability: a reader of the paragraphs picked {picked}, the key is {'ABCD'[it.answer_index]}{note}")
+        else:
+            it.answerability = "ok"
+    await store.save_lesson(pack)
+
+
 # ------------------------------------------------------------------- aggregate
 
 
@@ -222,6 +261,7 @@ def compute_stats(pack: LessonPack) -> PackStats:
         items=len(pack.items),
         teacher_reviewed=sum(1 for p in paras if p.teacher),
         teacher_corrected=sum(1 for p in paras if any(m.corrected for m in p.teacher.values())),
+        items_flagged=sum(1 for it in pack.items if it.answerability == "flagged"),
     )
 
 
@@ -294,7 +334,12 @@ async def run_pipeline(
         pack.glossary = merge_terms(pack)
         if not settings.skip_review:
             await stage("review", do_review)
+        async def do_answerability():
+            await asyncio.gather(*(guarded(answerability_section, pack, sec, review_provider, usage, store) for sec in pack.sections if sec.status == "ready"))
+
         await stage("items", do_items)
+        if not settings.skip_review:
+            await stage("answerability", do_answerability)
         pack.status = "ready"
         pack.stage = "done"
     except Exception as exc:  # noqa: BLE001 - report every failure on the lesson itself

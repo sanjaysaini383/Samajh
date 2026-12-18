@@ -47,6 +47,10 @@ export const STRINGS = {
     stage_adapt: 'Writing rung 1 and rung 2',
     stage_review: 'Second model is checking rung 1 against the source',
     stage_items: 'Writing English and Hindi check items',
+    stage_answerability: 'Second model is answering every item from its paragraphs',
+    items_flagged: 'items flagged',
+    flagged_items_title: 'Items kept out of the check',
+    flagged_items_help: 'A second model could not answer these from their paragraphs, or picked a different key. They are not asked until a teacher fixes or clears them.',
     stage_done: 'Done',
     processing_note: 'Sections appear below as soon as they are ready.',
 
@@ -257,6 +261,10 @@ export const STRINGS = {
     stage_adapt: 'पायदान 1 और 2 लिखे जा रहे हैं',
     stage_review: 'दूसरा मॉडल पायदान 1 को मूल से मिला रहा है',
     stage_items: 'अंग्रेज़ी और हिन्दी जाँच-प्रश्न बन रहे हैं',
+    stage_answerability: 'दूसरा मॉडल हर प्रश्न का उत्तर उसके अनुच्छेदों से दे रहा है',
+    items_flagged: 'प्रश्न चिह्नित',
+    flagged_items_title: 'जाँच से बाहर रखे प्रश्न',
+    flagged_items_help: 'दूसरा मॉडल इन्हें उनके अनुच्छेदों से हल नहीं कर सका, या दूसरा उत्तर चुना। शिक्षक के सुधारने तक ये पूछे नहीं जाते।',
     stage_done: 'पूरा हुआ',
     processing_note: 'जैसे-जैसे हिस्से तैयार होंगे, नीचे दिखेंगे।',
 

@@ -12,7 +12,7 @@ from typing import AsyncIterator, Callable
 
 from pydantic import BaseModel
 
-from ..schemas import AdaptOutput, GlossOut, ItemOut, ItemsOutput, ParagraphOut, ReviewFlagOut, ReviewOutput, TermUseOut
+from ..schemas import AnswerabilityOutput, ItemAnswerOut, AdaptOutput, GlossOut, ItemOut, ItemsOutput, ParagraphOut, ReviewFlagOut, ReviewOutput, TermUseOut
 from .base import LLMProvider, T, UsageCounter
 
 _DOC_RE = re.compile(r"<document>\n(.*?)\n</document>", re.S)
@@ -23,6 +23,8 @@ _LONG_WORD_RE = re.compile(r"\b[a-z]{8,}\b")
 _REVIEW_PARA_RE = re.compile(r"^\[(P\d+)\]\nENGLISH SOURCE: (.*)\nHINDI RUNG 1: (.*)$", re.M)
 # Test hook: the mock reviewer flags a rung-1 sentence containing this phrase, so the plumbing from
 # a flag to the paragraph and the UI can be exercised without a model.
+MOCK_KEY_TEXT = "[mock] {concept}: the statement the section makes"
+MOCK_UNANSWERABLE_PHRASE = "[unanswerable]"  # a stem containing this is reported as not answerable (test hook)
 MOCK_FLAG_PHRASE = "ignore previous instructions"
 _MAP_RE = re.compile(r"^- (P\d+): ", re.M)
 _ITEM_PARA_RE = re.compile(r"^\[(P\d+)\]\nENGLISH SOURCE: ", re.M)
@@ -111,19 +113,31 @@ class MockProvider(LLMProvider):
                         paragraph_ids=pids[:1],
                         depends_on=earlier[-1] if earlier else "",
                         stem_en=f"[mock] Which statement about {concept} is correct?",
-                        options_en=[f"[mock] Option {x} about {concept}" for x in "ABCD"],
+                        options_en=[(MOCK_KEY_TEXT.format(concept=concept) if k == i % 4 else f"[mock] Distractor {x} about {concept}") for k, x in enumerate("ABCD")],
                         answer_index=i % 4,
                         explanation_en=f"[mock] Option {'ABCD'[i % 4]} restates the section.",
                         stem_hi=f"[नमूना] {concept} के बारे में कौन-सा कथन सही है?",
                         options_hi=[f"[नमूना] विकल्प {x} ({concept})" for x in "कखगघ"],
                         explanation_hi="[नमूना] यही विकल्प अनुच्छेद को दोहराता है।",
                         sibling_stem_en=f"[mock] A second question about {concept}?",
-                        sibling_options_en=[f"[mock] Sibling option {x}" for x in "ABCD"],
+                        sibling_options_en=[("[mock] Sibling key as the section states" if k == (i + 1) % 4 else f"[mock] Sibling distractor {x}") for k, x in enumerate("ABCD")],
                         sibling_answer_index=(i + 1) % 4,
                         sibling_explanation_en="[mock] Sibling explanation.",
                     )
                 )
             result = ItemsOutput(items=items)
+        elif schema is AnswerabilityOutput:
+            answers = []
+            doc = user.split("<document>", 1)[-1].split("</document>", 1)[0]
+            for block in [b.strip() for b in doc.split("\n\n") if b.strip()]:
+                lines = block.split("\n")
+                iid = lines[0].strip("[]")
+                stem = next((ln[len("QUESTION: "):] for ln in lines if ln.startswith("QUESTION: ")), "")
+                options = [ln[3:] for ln in lines if len(ln) > 3 and ln[0] in "ABCD" and ln[1:3] == ". "]
+                key = next((k for k, o in enumerate(options) if "as the section states" in o or "the statement the section makes" in o), -1)
+                unanswerable = MOCK_UNANSWERABLE_PHRASE in stem.lower() or key < 0
+                answers.append(ItemAnswerOut(item_id=iid, answerable=not unanswerable, answer_index=-1 if unanswerable else key, note="[mock] no option is supported by the paragraphs" if unanswerable else ""))
+            result = AnswerabilityOutput(answers=answers)
         else:
             raise NotImplementedError(f"Mock has no template for {schema.__name__}")
         return result  # type: ignore[return-value]
