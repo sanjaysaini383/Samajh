@@ -1,0 +1,301 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Samajh (समझ): Round 1 idea submission, GHCI 27 Hackathon</title>
+<!--
+  Editable source for Samajh_Round1_Professional_Proposal.pdf.
+  Build: python build_pdf.py  (prints this file to PDF with headless Chrome and checks the text
+  against ../round1_portal_text.txt). The body text below must stay identical to the portal text.
+-->
+<link rel="stylesheet" href="fonts/fonts.css">
+<style>
+  :root {
+    --navy: #14253D;
+    --teal: #087F8C;
+    --bg: #FAFAF8;
+    --ink: #334155;
+    --muted: #6B7280;
+    --rule: #E3E6EA;
+    --rule-strong: #CBD2DB;
+  }
+  * { box-sizing: border-box; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+  @page { size: A4; margin: 0; }
+  html, body { margin: 0; padding: 0; background: #fff; }
+  body {
+    font-family: "Inter", "Noto Sans Devanagari", "Segoe UI", Arial, sans-serif;
+    color: var(--ink);
+    font-size: 10.2pt;
+    line-height: 1.52;
+  }
+  .dev { font-family: "Noto Sans Devanagari", "Nirmala UI", sans-serif; }
+
+  /* Pages */
+  .page {
+    width: 210mm; height: 297mm;
+    padding: 15mm 17mm 12mm 17mm;
+    background: var(--bg);
+    position: relative;
+    overflow: hidden;
+    page-break-after: always;
+  }
+  .page:last-child { page-break-after: auto; }
+  .footer {
+    position: absolute; left: 17mm; right: 17mm; bottom: 9mm;
+    display: flex; justify-content: space-between; align-items: baseline;
+    font-size: 8pt; color: var(--muted);
+    border-top: 1px solid var(--rule); padding-top: 6px;
+  }
+  .footer .note { font-size: 8pt; color: var(--muted); }
+
+  /* Header */
+  .masthead { display: flex; justify-content: space-between; align-items: flex-end; }
+  .wordmark { display: flex; align-items: baseline; gap: 12px; }
+  .wordmark .latin { font-size: 31pt; font-weight: 700; color: var(--navy); letter-spacing: -0.025em; line-height: 1; }
+  .wordmark .sep { width: 1px; height: 30px; background: var(--rule-strong); align-self: center; }
+  .wordmark .hindi { font-size: 24pt; font-weight: 600; color: var(--teal); line-height: 1; }
+  .meta { text-align: right; font-size: 8.5pt; line-height: 1.5; color: var(--muted); }
+  .meta .event { color: var(--navy); font-weight: 600; letter-spacing: 0.02em; }
+  .subtitle { margin: 9px 0 0 0; font-size: 13.5pt; font-weight: 500; color: var(--navy); letter-spacing: -0.005em; }
+  .masthead-rule { height: 1.5px; background: var(--navy); margin: 9px 0 0 0; }
+
+  /* Sections */
+  section { margin-top: 15px; padding-top: 11px; border-top: 1px solid var(--rule); }
+  header + section { border-top: 0; padding-top: 0; }
+  .kicker { font-size: 7.6pt; font-weight: 600; letter-spacing: 0.12em; text-transform: uppercase; color: var(--teal); margin: 0 0 3px 0; }
+  h2 { font-size: 12.5pt; font-weight: 600; color: var(--navy); margin: 0 0 6px 0; letter-spacing: -0.005em; line-height: 1.3; }
+  h2 .num { color: var(--muted); font-weight: 500; margin-right: 8px; font-variant-numeric: tabular-nums; }
+  p { margin: 0; text-wrap: pretty; }
+  p + p { margin-top: 7px; }
+  .lead { font-weight: 600; color: var(--navy); }
+  .term { color: var(--teal); font-weight: 500; }
+  sub { font-size: 0.72em; line-height: 0; }
+  .eq { white-space: nowrap; font-variant-numeric: tabular-nums; }
+
+  /* Grid with side column */
+  .cols { display: grid; grid-template-columns: 1fr 54mm; column-gap: 9mm; align-items: start; }
+  .side { font-size: 8.6pt; line-height: 1.5; color: var(--ink); border-left: 2px solid var(--teal); padding-left: 10px; }
+  .side .label { font-size: 7.4pt; font-weight: 600; letter-spacing: 0.1em; text-transform: uppercase; color: var(--teal); margin-bottom: 4px; }
+  .side dl { margin: 0; }
+  .side dt { font-weight: 600; color: var(--navy); margin-top: 5px; }
+  .side dd { margin: 0; }
+  .side ul { margin: 2px 0 0 0; padding-left: 13px; }
+  .side li + li { margin-top: 3px; }
+
+  /* Figures */
+  figure { margin: 10px 0 0 0; }
+  figure svg { width: 100%; height: auto; display: block; }
+  figcaption { text-wrap: pretty; font-size: 8.3pt; color: var(--muted); line-height: 1.45; margin-top: 5px; }
+  figcaption b { color: var(--navy); font-weight: 600; }
+  .cue { font-size: 8.3pt; color: var(--muted); margin-top: 6px; }
+  figure.fig-top { margin: 2px 0 0 0; }
+  figure.fig-top + section { margin-top: 16px; }
+  .svg-title { font-family: "Inter", sans-serif; font-size: 12px; font-weight: 600; fill: #14253D; }
+  .svg-sub { font-family: "Inter", sans-serif; font-size: 9.6px; fill: #334155; }
+  .svg-label { font-family: "Inter", sans-serif; font-size: 9.4px; font-weight: 600; fill: #087F8C; }
+  .svg-label.neg { fill: #334155; }
+  .svg-rung { font-family: "Inter", sans-serif; font-size: 8.4px; font-weight: 600; fill: #087F8C; letter-spacing: 1.4px; }
+  .svg-caption { font-family: "Inter", sans-serif; font-size: 8.6px; font-weight: 600; fill: #087F8C; letter-spacing: 1.2px; }
+  .svg-legend { font-family: "Inter", sans-serif; font-size: 8.6px; fill: #334155; }
+  .svg-note { font-family: "Inter", sans-serif; font-size: 8.4px; fill: #6B7280; }
+  .box { fill: #FFFFFF; stroke: #CBD2DB; stroke-width: 1; }
+  .box.dest { stroke: #14253D; stroke-width: 1.5; }
+  .box.teal { stroke: #087F8C; stroke-width: 1.25; }
+  .ln { stroke: #9AA3AF; stroke-width: 1; fill: none; }
+  .ln.teal { stroke: #087F8C; stroke-width: 1.25; }
+  .ln.dash { stroke: #9AA3AF; stroke-dasharray: 3 3; }
+</style>
+</head>
+<body>
+
+<!-- ============================ PAGE 1 ============================ -->
+<div class="page">
+  <header>
+    <div class="masthead">
+      <div class="wordmark">
+        <span class="latin">Samajh</span>
+        <span class="sep"></span>
+        <span class="hindi dev">समझ</span>
+      </div>
+      <div class="meta">
+        <div class="event">GHCI 27 Hackathon</div>
+        <div>Problem Statement 02 · Accessible Learning</div>
+        <div>Round 01 · Idea Submission</div>
+      </div>
+    </div>
+    <p class="subtitle">From Hindi-medium school to the English science textbook</p>
+    <div class="masthead-rule"></div>
+  </header>
+
+  <section>
+    <div class="kicker">Learner and barrier</div>
+    <h2><span class="num">01</span>The Problem</h2>
+    <div class="cols">
+      <p><span class="lead">Problem.</span> Students who finish Class 10 in Hindi-medium schools and enter Class 11 science or college meet English textbooks and exams. They are not weak at science: many can solve a limiting reagent problem asked in Hindi and fail it in English, because "limiting reagent" is an unfamiliar word, not an unfamiliar idea. NCERT's Hindi editions do not remove this barrier: the exam stays in English, and college material has no Hindi edition.</p>
+      <aside class="side">
+        <div class="label">At a glance</div>
+        <dl>
+          <dt>Learner</dt><dd>Students from Hindi-medium schools entering Class 11 science or college.</dd>
+          <dt>Barrier</dt><dd>Textbooks and exams in English; the words are unfamiliar, not the ideas.</dd>
+          <dt>Material</dt><dd>NCERT Class 11 Chemistry and Physics.</dd>
+        </dl>
+      </aside>
+    </div>
+  </section>
+
+  <section>
+    <div class="kicker">Adaptive bilingual learning</div>
+    <h2><span class="num">02</span>Proposed Solution</h2>
+    <p><span class="lead">Concept.</span> A student uploads a chapter as PDF, photo or text. Samajh rebuilds it paragraph by paragraph at <span class="term">three rungs</span>: a Hindi explanation keeping each English term beside its official NCERT Hindi equivalent; simplified English with Hindi glosses on hard words only; and the original English. Equations, numbers and units are masked before the model sees the text and restored verbatim, so <span class="eq">N<sub>2</sub> + 3H<sub>2</sub> → 2NH<sub>3</sub></span> is identical at every rung.</p>
+    <figure>
+      <svg viewBox="0 0 660 150" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="Three rungs from Hindi explanation to the original English textbook">
+        <defs>
+          <marker id="arrNavy" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto" markerUnits="userSpaceOnUse"><path d="M0,0 L8,4 L0,8 z" fill="#14253D"/></marker>
+          <marker id="arrTeal" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto" markerUnits="userSpaceOnUse"><path d="M0,0 L8,4 L0,8 z" fill="#087F8C"/></marker>
+          <marker id="arrGrey" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto" markerUnits="userSpaceOnUse"><path d="M0,0 L8,4 L0,8 z" fill="#9AA3AF"/></marker>
+        </defs>
+        <!-- Rung 1 -->
+        <text x="0" y="13" class="svg-rung">RUNG 01</text>
+        <rect x="0.75" y="24" width="180" height="78" rx="3" class="box"/>
+        <text x="15" y="48" class="svg-title">Hindi explanation</text>
+        <text x="15" y="63" class="svg-sub">English technical terms kept, with</text>
+        <text x="15" y="75" class="svg-sub">their official NCERT Hindi equivalents</text>
+        <rect x="15" y="86" width="152" height="5" fill="#14253D"/>
+        <rect x="15" y="86" width="128" height="5" fill="#087F8C"/>
+        <!-- arrow -->
+        <line x1="186" y1="63" x2="232" y2="63" class="ln" marker-end="url(#arrNavy)"/>
+        <!-- Rung 2 -->
+        <text x="240" y="13" class="svg-rung">RUNG 02</text>
+        <rect x="240.75" y="24" width="180" height="78" rx="3" class="box"/>
+        <text x="255" y="48" class="svg-title">Simplified English</text>
+        <text x="255" y="63" class="svg-sub">Hindi glosses on hard words only;</text>
+        <text x="255" y="75" class="svg-sub">same content, shorter sentences</text>
+        <rect x="255" y="86" width="152" height="5" fill="#14253D"/>
+        <rect x="255" y="86" width="42" height="5" fill="#087F8C"/>
+        <!-- arrow -->
+        <line x1="426" y1="63" x2="472" y2="63" class="ln" marker-end="url(#arrNavy)"/>
+        <!-- Rung 3 -->
+        <text x="480" y="13" class="svg-rung">RUNG 03</text>
+        <rect x="480.75" y="24" width="178.5" height="78" rx="3" class="box dest"/>
+        <text x="495" y="48" class="svg-title">Original English textbook</text>
+        <text x="495" y="63" class="svg-sub">The NCERT paragraph, unchanged;</text>
+        <text x="495" y="75" class="svg-sub">the goal for every paragraph</text>
+        <rect x="495" y="86" width="152" height="5" fill="#14253D"/>
+        <!-- progression -->
+        <line x1="0" y1="124" x2="652" y2="124" class="ln teal" marker-end="url(#arrTeal)"/>
+        <text x="0" y="141" class="svg-caption">PROGRESSION TOWARD INDEPENDENT ENGLISH COMPREHENSION</text>
+        <rect x="528" y="133.5" width="8" height="8" fill="#087F8C"/>
+        <text x="540" y="141" class="svg-legend">Hindi</text>
+        <rect x="582" y="133.5" width="8" height="8" fill="#14253D"/>
+        <text x="594" y="141" class="svg-legend">English</text>
+      </svg>
+      <figcaption><b>Figure 1.</b> Three rungs for each paragraph. The bar in each rung shows the share of Hindi in the text the student reads. Masked equations, numbers and units are restored verbatim, so they are identical at every rung.</figcaption>
+    </figure>
+  </section>
+
+  <section>
+    <div class="kicker">Vocabulary gap or concept gap</div>
+    <h2><span class="num">03</span>The Bilingual Diagnostic Mechanism</h2>
+    <p><span class="lead">Innovation: the bilingual check.</span> After each concept, Samajh asks a question in English, as the exam will. A wrong answer is asked again in Hindi, otherwise unchanged. Right in Hindi means a <span class="term">vocabulary gap</span>: it glosses the English sentence and asks a sibling question. Wrong in both means a <span class="term">concept gap</span>: it shows the Hindi explanation and the earlier paragraph it depends on. Each correct English answer moves that concept up one rung; the goal is every paragraph at the original rung. Unlike a translator or chatbot, the aim is a student who reads what once needed translating, and a teacher who knows which misses were language and which concept.</p>
+    <p class="cue">Figure 2, overleaf, shows the decision flow of the bilingual check.</p>
+
+  </section>
+
+  <div class="footer">
+    <span>Samajh (<span class="dev">समझ</span>) · GHCI 27 Hackathon · Round 1 idea submission</span>
+    <span>1 / 2</span>
+  </div>
+</div>
+
+<!-- ============================ PAGE 2 ============================ -->
+<div class="page">
+  <figure class="fig-top">
+      <svg viewBox="0 0 660 270" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="Decision flow of the bilingual check">
+        <defs>
+          <marker id="arrGrey2" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto" markerUnits="userSpaceOnUse"><path d="M0,0 L8,4 L0,8 z" fill="#9AA3AF"/></marker>
+        </defs>
+        <!-- return path (drawn first so nodes sit on top) -->
+        <polyline points="400,251 36,251 36,18 246,18" class="ln dash" marker-end="url(#arrGrey2)"/>
+        <text x="44" y="13" class="svg-note">re-asked in English</text>
+        <!-- A: English question -->
+        <rect x="250" y="0.75" width="160" height="36" rx="3" class="box dest"/>
+        <text x="330" y="22.5" text-anchor="middle" class="svg-title">English question</text>
+        <!-- stem and branch bar -->
+        <polyline points="330,37 330,52 150,52 150,78" class="ln"/>
+        <polyline points="330,52 510,52 510,78" class="ln"/>
+        <text x="158" y="69" class="svg-label">Correct</text>
+        <text x="502" y="69" text-anchor="end" class="svg-label neg">Incorrect</text>
+        <!-- B: next rung -->
+        <rect x="70" y="78" width="160" height="36" rx="3" class="box teal"/>
+        <text x="150" y="100" text-anchor="middle" class="svg-title">Progress to the next rung</text>
+        <!-- C: Hindi question -->
+        <rect x="430" y="78" width="160" height="42" rx="3" class="box"/>
+        <text x="510" y="95" text-anchor="middle" class="svg-title">Equivalent Hindi question</text>
+        <text x="510" y="110" text-anchor="middle" class="svg-sub">same stem and options</text>
+        <!-- stem and branch bar under C -->
+        <polyline points="510,120 510,134 400,134 400,158" class="ln"/>
+        <polyline points="510,134 560,134 560,158" class="ln"/>
+        <text x="392" y="151" text-anchor="end" class="svg-label">Correct in Hindi</text>
+        <text x="568" y="151" class="svg-label neg">Incorrect in Hindi</text>
+        <!-- D: vocabulary gap -->
+        <rect x="324" y="158" width="152" height="54" rx="3" class="box"/>
+        <text x="400" y="176" text-anchor="middle" class="svg-title">Possible vocabulary gap</text>
+        <text x="400" y="191" text-anchor="middle" class="svg-sub">Gloss the terms in the English</text>
+        <text x="400" y="203" text-anchor="middle" class="svg-sub">sentence, then a sibling question</text>
+        <!-- E: concept gap -->
+        <rect x="484" y="158" width="152" height="54" rx="3" class="box"/>
+        <text x="560" y="176" text-anchor="middle" class="svg-title">Possible concept gap</text>
+        <text x="560" y="191" text-anchor="middle" class="svg-sub">Hindi explanation and the earlier</text>
+        <text x="560" y="203" text-anchor="middle" class="svg-sub">paragraph it depends on</text>
+        <!-- merge to F -->
+        <polyline points="400,212 400,226 560,226 560,212" class="ln"/>
+        <line x1="480" y1="226" x2="480" y2="236" class="ln"/>
+        <rect x="400" y="236" width="160" height="30" rx="3" class="box"/>
+        <text x="480" y="255" text-anchor="middle" class="svg-title">Reassess</text>
+      </svg>
+      <figcaption><b>Figure 2.</b> The bilingual check for one concept (section 03). The Hindi item is the English item with stem and options unchanged, so the pair separates a word the student does not know from an idea the student does not hold.</figcaption>
+  </figure>
+  <section>
+    <div class="kicker">Source-grounded generation · Scientific fidelity</div>
+    <h2><span class="num">04</span>Technical Approach</h2>
+    <p><span class="lead">Where GenAI is needed.</span> Writing natural Hindi at controlled difficulty with terminology held constant, and producing parallel English and Hindi question pairs. The rest is deterministic: masking, NCERT glossary anchoring, paragraph alignment, number and unit checks. A second model pass flags sentences with no support in the source, for the learner and a reviewing teacher; it does not certify correctness. A first pipeline version runs; nothing is evaluated with students yet.</p>
+  </section>
+
+  <section>
+    <div class="kicker">Measurable comprehension</div>
+    <h2><span class="num">05</span>Impact &amp; Evaluation</h2>
+    <div class="cols">
+      <p><span class="lead">Impact, measured in Round 2.</span> NCERT Class 11 Chemistry (mole concept) and Physics, with Hindi-medium students from our college and a coaching centre. Each student reads one section with Samajh and a matched one in original English, order randomised. Comprehension is tested with teacher-written English questions, not model-written ones, plus time taken and vocabulary recall two days later. A teacher reviews every generated pilot paragraph; we report the correction rate. Targets, not results: higher English-question accuracy with Samajh, and most paragraphs at the original rung by chapter end.</p>
+      <aside class="side">
+        <div class="label">Proposed targets, not measured results</div>
+        <ul>
+          <li>Higher accuracy on teacher-written English questions with Samajh than with the original English section.</li>
+          <li>Most paragraphs read at the original English rung by the end of a chapter.</li>
+        </ul>
+      </aside>
+    </div>
+  </section>
+
+  <section>
+    <div class="kicker">Privacy · Offline use · Next language</div>
+    <h2><span class="num">06</span>Responsible AI &amp; Scalability</h2>
+    <div class="cols">
+      <p><span class="lead">Responsible AI and scale.</span> No account or personal data; chapters are deleted after generation, and quiz events are stored under an anonymous code with consent. Uploaded text is treated as data, never as instructions. A chapter is generated once, cached on the phone and reused offline; only generation needs a connection. Kannada is next, anchored to Karnataka state textbook terminology.</p>
+      <aside class="side">
+        <div class="label">Connection</div>
+        <dl>
+          <dt>Needs a connection</dt><dd>Generating a chapter.</dd>
+          <dt>Works offline</dt><dd>Everything after that, from the cached chapter.</dd>
+        </dl>
+      </aside>
+    </div>
+  </section>
+
+  <div class="footer">
+    <span class="note">Reference copy. The Round 1 entry is submitted on the portal as plain text (484 words); the text here is identical.</span>
+    <span>2 / 2</span>
+  </div>
+</div>
+
+</body>
+</html>
