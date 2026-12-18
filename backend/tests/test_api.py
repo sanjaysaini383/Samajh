@@ -215,3 +215,57 @@ def test_upload_txt(client):
     pack = _wait_ready(client, r.json()["id"])
     assert pack["status"] == "ready"
     assert pack["sections"][0]["paragraphs"][0]["terms"][0]["en"] in {"motion", "speed"}
+
+
+
+def _settings(tmp_path, **overrides):
+    base = get_settings()
+    glossary_dir = tmp_path / "glossary"
+    glossary_dir.mkdir(exist_ok=True)
+    shutil.copy(base.glossary_dir / "hi.csv", glossary_dir / "hi.csv")
+    return replace(base, provider="mock", db_path=tmp_path / "t.db", skip_review=False, glossary_dir=glossary_dir, **overrides)
+
+
+def test_generation_needs_the_token_when_one_is_set(tmp_path):
+    with TestClient(create_app(settings=_settings(tmp_path, api_token="s3cret"))) as c:
+        assert c.get("/api/config").json()["token_required"] is True
+        assert c.get("/api/lessons").status_code == 200, "reading never needs the token"
+        body = {"sample_id": "chemical_reactions", "language": "hi"}
+        assert c.post("/api/lessons", json=body).status_code == 401
+        assert c.post("/api/lessons", json=body, headers={"X-Samajh-Token": "wrong"}).status_code == 401
+        assert c.post("/api/lessons", json=body, headers={"X-Samajh-Token": "s3cret"}).status_code == 202
+        ask = {"question": "why?", "history": []}
+        assert c.post("/api/lessons/sample-chem-hi/ask", json=ask).status_code == 401
+        assert c.post("/api/lessons/sample-chem-hi/ask", json=ask, headers={"X-Samajh-Token": "s3cret"}).status_code == 200
+
+
+def test_daily_budget_stops_generation_but_not_reading(tmp_path):
+    import asyncio
+
+    app = create_app(settings=_settings(tmp_path, daily_budget_inr=50.0))
+    with TestClient(app) as c:
+        body = {"sample_id": "chemical_reactions", "language": "hi"}
+        assert c.post("/api/lessons", json=body).status_code == 202, "under the cap"
+        asyncio.run(app.state.store.add_spend(calls=3, input_tokens=100, output_tokens=50, usd=0.7, inr=60.0))
+        assert c.get("/api/config").json()["spent_today"]["inr"] == 60.0
+        r = c.post("/api/lessons", json=body)
+        assert r.status_code == 429 and "Daily budget" in r.json()["detail"]
+        assert c.post("/api/lessons/sample-chem-hi/ask", json={"question": "why?", "history": []}).status_code == 429
+        assert c.get("/api/lessons/sample-chem-hi").status_code == 200
+        assert c.post("/api/lessons/sample-chem-hi/events", json={"participant": "P1", "events": [_event(1)]}).status_code == 201, "learning data still flows"
+
+
+def test_pipeline_usage_is_added_to_the_day(tmp_path):
+    with TestClient(create_app(settings=_settings(tmp_path))) as c:
+        r = c.post("/api/lessons", json={"sample_id": "chemical_reactions", "language": "hi"})
+        assert r.status_code == 202
+        lesson_id = r.json()["id"]
+        for _ in range(400):
+            pack = c.get(f"/api/lessons/{lesson_id}").json()
+            if pack["status"] in ("ready", "failed"):
+                break
+            time.sleep(0.05)
+        assert pack["status"] == "ready"
+        spent = c.get("/api/config").json()["spent_today"]
+        assert spent["calls"] == pack["usage"]["calls"] > 0, "the mock is free but its calls are counted"
+        assert spent["inr"] == 0.0

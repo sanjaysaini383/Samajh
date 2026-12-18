@@ -359,4 +359,5 @@ async def run_pipeline(
             seconds=round(time.time() - started, 1),
         )
         await store.save_lesson(pack)
+        await store.add_spend(calls=usage.calls, input_tokens=usage.input_tokens, output_tokens=usage.output_tokens, usd=usd, inr=inr)
     return pack

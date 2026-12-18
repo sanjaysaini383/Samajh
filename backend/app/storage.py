@@ -62,6 +62,14 @@ CREATE TABLE IF NOT EXISTS reviews (
     correction TEXT NOT NULL DEFAULT '',
     created_at TEXT NOT NULL
 );
+CREATE TABLE IF NOT EXISTS spend (
+    day TEXT PRIMARY KEY,
+    calls INTEGER NOT NULL DEFAULT 0,
+    input_tokens INTEGER NOT NULL DEFAULT 0,
+    output_tokens INTEGER NOT NULL DEFAULT 0,
+    usd REAL NOT NULL DEFAULT 0,
+    inr REAL NOT NULL DEFAULT 0
+);
 """
 
 EVENT_COLUMNS = ["event_id", "lesson_id", "participant", "phase", "concept", "item_id", "paragraph_id", "lang", "correct", "ms", "rung_before", "rung_after", "diagnosis", "arm", "unknown", "detail", "ts", "created_at"]
@@ -70,6 +78,10 @@ _EVENT_ADDED = {"unknown": "INTEGER NOT NULL DEFAULT 0", "detail": "TEXT NOT NUL
 
 def now_iso() -> str:
     return datetime.now(timezone.utc).isoformat(timespec="seconds")
+
+
+def today() -> str:
+    return datetime.now(timezone.utc).strftime("%Y-%m-%d")
 
 
 class Store:
@@ -88,6 +100,28 @@ class Store:
                 if column not in present:
                     await db.execute(f"ALTER TABLE events ADD COLUMN {column} {ddl}")
             await db.commit()
+
+    # ------------------------------------------------------------------ spend
+    async def add_spend(self, *, calls: int, input_tokens: int, output_tokens: int, usd: float, inr: float) -> None:
+        """Adds one run's model usage to today's total (UTC day). Estimates, from list prices."""
+        async with self._lock:
+            async with aiosqlite.connect(self.path) as db:
+                await db.execute(
+                    "INSERT INTO spend (day, calls, input_tokens, output_tokens, usd, inr) VALUES (?, ?, ?, ?, ?, ?) "
+                    "ON CONFLICT(day) DO UPDATE SET calls = calls + excluded.calls, input_tokens = input_tokens + excluded.input_tokens, "
+                    "output_tokens = output_tokens + excluded.output_tokens, usd = usd + excluded.usd, inr = inr + excluded.inr",
+                    (today(), calls, input_tokens, output_tokens, usd, inr),
+                )
+                await db.commit()
+
+    async def spend_today(self) -> dict:
+        async with aiosqlite.connect(self.path) as db:
+            db.row_factory = aiosqlite.Row
+            async with db.execute("SELECT * FROM spend WHERE day = ?", (today(),)) as cur:
+                row = await cur.fetchone()
+        if row is None:
+            return {"day": today(), "calls": 0, "input_tokens": 0, "output_tokens": 0, "usd": 0.0, "inr": 0.0}
+        return dict(row)
 
     # ---------------------------------------------------------------- lessons
     async def save_lesson(self, pack: LessonPack) -> None:

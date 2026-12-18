@@ -6,12 +6,13 @@ Open: http://localhost:8000
 from __future__ import annotations
 
 import asyncio
+import secrets
 import json
 import logging
 from contextlib import asynccontextmanager
 from pathlib import Path
 
-from fastapi import FastAPI, File, Form, HTTPException, Request, UploadFile
+from fastapi import Depends, FastAPI, File, Form, HTTPException, Request, UploadFile
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse, Response, StreamingResponse
 from fastapi.staticfiles import StaticFiles
@@ -22,7 +23,7 @@ from .llm import LLMError, LLMRefusal, UsageCounter, make_provider
 from .pipeline.extract import clean_text, extract_text, guess_title
 from .pipeline.checks import check_paragraph
 from .pipeline.mask import apply_spans
-from .pipeline.runner import compute_stats, masked_source, run_pipeline, spans_of
+from .pipeline.runner import estimate_cost, compute_stats, masked_source, run_pipeline, spans_of
 from .schemas import ApproveTermRequest, AskRequest, CreateLessonRequest, LessonPack, ReviewRequest, SubmitEventsRequest, TeacherMark
 from .storage import Store, load_lesson_json, new_lesson_id, now_iso
 from .tutor import answer_stream
@@ -108,6 +109,18 @@ def create_app(settings: Settings | None = None, store: Store | None = None) -> 
     def _run(pack_id: str, language: str) -> None:
         _schedule(run_pipeline(pack_id, store, settings, provider=app.state.provider, glossary=app.state.glossaries[language], review_provider=app.state.review_provider))
 
+    # Generation endpoints spend money. With SAMAJH_API_TOKEN set, they need the X-Samajh-Token
+    # header; with SAMAJH_DAILY_BUDGET_INR set, they stop for the day once the estimate reaches it.
+    async def spend_gate(request: Request) -> None:
+        if settings.api_token:
+            given = request.headers.get("x-samajh-token", "")
+            if not secrets.compare_digest(given.encode(), settings.api_token.encode()):
+                raise HTTPException(401, "This server needs a token for generation. Set it under Settings on the home page.")
+        if settings.daily_budget_inr > 0:
+            spent = (await store.spend_today())["inr"]
+            if spent >= settings.daily_budget_inr:
+                raise HTTPException(429, f"Daily budget reached: INR {spent:.2f} of {settings.daily_budget_inr:.2f} spent today (UTC). Try again tomorrow or raise SAMAJH_DAILY_BUDGET_INR.")
+
     async def _start_lesson(title: str, text: str, language: str) -> LessonPack:
         if language not in LANGUAGES:
             raise HTTPException(400, f"Unsupported language '{language}'")
@@ -144,6 +157,9 @@ def create_app(settings: Settings | None = None, store: Store | None = None) -> 
             "review_model": settings.review_model,
             "languages": [{"code": k, **v, "glossary_terms": len(app.state.glossaries[k])} for k, v in LANGUAGES.items()],
             "limits": {"min_chars": MIN_TEXT_CHARS, "max_chars": MAX_TEXT_CHARS, "max_upload_mb": MAX_UPLOAD_BYTES // (1024 * 1024)},
+            "token_required": bool(settings.api_token),
+            "daily_budget_inr": settings.daily_budget_inr,
+            "spent_today": await store.spend_today(),
         }
 
     @app.get("/api/samples")
@@ -183,13 +199,13 @@ def create_app(settings: Settings | None = None, store: Store | None = None) -> 
         return {"term": {"en": term.en, "hi": term.hi, "status": term.status}, "glossary_terms": len(g), "updated_terms": updated}
 
     # --------------------------------------------------------------- lessons
-    @app.post("/api/lessons", status_code=202)
+    @app.post("/api/lessons", status_code=202, dependencies=[Depends(spend_gate)])
     async def create_lesson(req: CreateLessonRequest):
         text = read_sample(req.sample_id) if req.sample_id else req.text
         pack = await _start_lesson(req.title, text, req.language)
         return {"id": pack.id, "status": pack.status, "title": pack.title}
 
-    @app.post("/api/lessons/upload", status_code=202)
+    @app.post("/api/lessons/upload", status_code=202, dependencies=[Depends(spend_gate)])
     async def upload_lesson(file: UploadFile = File(...), language: str = Form("hi"), title: str = Form("")):
         data = await file.read()  # the bytes are used once for extraction and never stored
         if len(data) > MAX_UPLOAD_BYTES:
@@ -234,7 +250,7 @@ def create_app(settings: Settings | None = None, store: Store | None = None) -> 
         await store.delete_lesson(lesson_id)
         return {"deleted": lesson_id}
 
-    @app.post("/api/lessons/{lesson_id}/retry", status_code=202)
+    @app.post("/api/lessons/{lesson_id}/retry", status_code=202, dependencies=[Depends(spend_gate)])
     async def retry_lesson(lesson_id: str):
         pack = await store.get_lesson(lesson_id)
         if pack is None:
@@ -248,7 +264,7 @@ def create_app(settings: Settings | None = None, store: Store | None = None) -> 
         return {"id": pack.id, "status": "queued"}
 
     # ----------------------------------------------------------------- tutor
-    @app.post("/api/lessons/{lesson_id}/ask")
+    @app.post("/api/lessons/{lesson_id}/ask", dependencies=[Depends(spend_gate)])
     async def ask(lesson_id: str, req: AskRequest):
         pack = await store.get_lesson(lesson_id)
         if pack is None:
@@ -265,6 +281,8 @@ def create_app(settings: Settings | None = None, store: Store | None = None) -> 
             try:
                 async for chunk in answer_stream(pack, req, store, app.state.provider, settings, usage_out=usage, weak_concepts=weak):
                     yield f"data: {json.dumps({'delta': chunk}, ensure_ascii=False)}\n\n"
+                usd, inr = estimate_cost(app.state.provider.model, usage, settings.usd_to_inr)
+                await store.add_spend(calls=usage.calls, input_tokens=usage.input_tokens, output_tokens=usage.output_tokens, usd=usd, inr=inr)
                 yield f"data: {json.dumps({'done': True, 'usage': usage.__dict__}, ensure_ascii=False)}\n\n"
             except LLMError as exc:
                 yield f"data: {json.dumps({'error': str(exc)}, ensure_ascii=False)}\n\n"

@@ -1,10 +1,22 @@
 /* Thin client for the Samajh API. Every function throws an Error with a readable message;
    a network failure sets err.offline so callers can fall back to the device cache. */
 
+import { prefs } from './store.js';
+
+/* A server behind SAMAJH_API_TOKEN needs the same token on generation calls. It is sent on every
+   call; the server ignores it where it is not needed. */
+function withToken(options = {}) {
+  const token = prefs.get('token', '');
+  if (!token) return options;
+  const headers = options.headers instanceof Headers ? options.headers : { ...(options.headers || {}) };
+  if (headers instanceof Headers) headers.set('X-Samajh-Token', token); else headers['X-Samajh-Token'] = token;
+  return { ...options, headers };
+}
+
 async function request(path, options = {}) {
   let resp;
   try {
-    resp = await fetch(path, options);
+    resp = await fetch(path, withToken(options));
   } catch (err) {
     const e = new Error('offline');
     e.offline = true;
@@ -16,7 +28,9 @@ async function request(path, options = {}) {
       const body = await resp.json();
       if (body && body.detail) detail = typeof body.detail === 'string' ? body.detail : JSON.stringify(body.detail);
     } catch (_) { /* non-JSON error body */ }
-    throw new Error(detail);
+    const e = new Error(detail);
+    e.status = resp.status;
+    throw e;
   }
   const type = resp.headers.get('content-type') || '';
   return type.includes('application/json') ? resp.json() : resp.text();
@@ -52,7 +66,7 @@ export const api = {
   async ask(id, { question, history, paragraph_id = '', rung = 1, participant = '' }, onDelta) {
     let resp;
     try {
-      resp = await fetch(`/api/lessons/${encodeURIComponent(id)}/ask`, json('POST', { question, history, paragraph_id, rung, participant }));
+      resp = await fetch(`/api/lessons/${encodeURIComponent(id)}/ask`, withToken(json('POST', { question, history, paragraph_id, rung, participant })));
     } catch (_) {
       const e = new Error('offline');
       e.offline = true;
