@@ -20,9 +20,10 @@ sys.path.insert(0, str(ROOT / "backend"))
 
 from app.glossary import Glossary  # noqa: E402
 from app.pipeline.checks import check_paragraph  # noqa: E402
+from app.pipeline.items import build_item  # noqa: E402
 from app.pipeline.mask import apply_spans  # noqa: E402
 from app.pipeline.runner import build_sections, compute_stats, masked_source, merge_terms, spans_of  # noqa: E402
-from app.schemas import Checks, Gloss, LessonPack, TermUse, Usage  # noqa: E402
+from app.schemas import Checks, Gloss, ItemOut, LessonPack, TermUse, Usage  # noqa: E402
 
 SOURCE = ROOT / "backend" / "sample_data" / "chemical_reactions.en.txt"
 OUT = ROOT / "backend" / "sample_data" / "lesson_pack_chemical_reactions_hi.json"
@@ -142,6 +143,111 @@ SECTIONS: list[tuple[str, list[tuple[str, str, list[tuple[str, str]], list[tuple
 ]
 
 
+def item(section: str, concept: str, pids: list[str], depends_on: str, en: tuple, hi: tuple, sibling: tuple) -> tuple[str, ItemOut]:
+    """en = (stem, options, answer_index, explanation); hi = (stem, options, explanation); sibling like en."""
+    return section, ItemOut(
+        concept=concept, paragraph_ids=pids, depends_on=depends_on,
+        stem_en=en[0], options_en=en[1], answer_index=en[2], explanation_en=en[3],
+        stem_hi=hi[0], options_hi=hi[1], explanation_hi=hi[2],
+        sibling_stem_en=sibling[0], sibling_options_en=sibling[1], sibling_answer_index=sibling[2], sibling_explanation_en=sibling[3],
+    )
+
+
+# Hand-written check items: an English item, its Hindi twin (same options, same key) and a sibling.
+ITEMS = [
+    item("S1", "signs of a chemical reaction", ["P2"], "P1",
+         ("Which of these is NOT a sign that a chemical reaction has taken place?",
+          ["A change in colour", "The evolution of a gas", "A change in temperature", "A change in the position of the container"], 3,
+          "Colour, gas and temperature changes are the signs the chapter lists; moving the container changes nothing in the substances."),
+         ("इनमें से कौन-सा chemical reaction (रासायनिक अभिक्रिया) होने का संकेत नहीं है?",
+          ["रंग में बदलाव", "गैस का निकलना", "ताप में बदलाव", "बर्तन की जगह में बदलाव"],
+          "रंग, गैस और ताप में बदलाव अध्याय में दिए संकेत हैं; बर्तन हिलाने से पदार्थ नहीं बदलते।"),
+         ("When magnesium ribbon is burnt in air, which sign of a chemical reaction is seen?",
+          ["A white powder forms with a dazzling white flame", "The ribbon becomes longer", "The ribbon melts and then freezes back", "Nothing visible happens"], 0,
+          "Magnesium burns with a dazzling white flame and turns into white magnesium oxide, a new substance with new properties.")),
+    item("S2", "reactants and products", ["P3"], "P1",
+         ("In the word-equation 'magnesium plus oxygen gives magnesium oxide', which substances are the reactants?",
+          ["Magnesium and oxygen", "Magnesium oxide only", "Oxygen and magnesium oxide", "Magnesium only"], 0,
+          "Reactants are the substances we start with, written on the left of the arrow."),
+         ("शब्द-समीकरण 'magnesium plus oxygen gives magnesium oxide' में reactants (अभिकारक) कौन-से पदार्थ हैं?",
+          ["Magnesium और oxygen", "सिर्फ magnesium oxide", "Oxygen और magnesium oxide", "सिर्फ magnesium"],
+          "Reactants वे पदार्थ हैं जिनसे हम शुरू करते हैं; वे तीर के बाईं ओर लिखे जाते हैं।"),
+         ("In a chemical equation, on which side of the arrow are the products written?",
+          ["On the left-hand side", "On the right-hand side", "Above the arrow", "Below the arrow"], 1,
+          "Products are written on the right-hand side; the arrow points towards them.")),
+    item("S2", "law of conservation of mass", ["P4"], "P3",
+         ("Why must the number of atoms of each element be the same on both sides of a chemical equation?",
+          ["Because reactants are always heavier than products", "Because matter can neither be created nor destroyed in a chemical reaction", "Because the arrow must point to the right", "Because gases escape during a reaction"], 1,
+          "By the law of conservation of mass the total mass of reactants equals the total mass of products, so atoms are neither created nor destroyed."),
+         ("किसी chemical equation (रासायनिक समीकरण) में हर element (तत्व) के atoms की संख्या दोनों ओर बराबर क्यों होनी चाहिए?",
+          ["क्योंकि reactants हमेशा products से भारी होते हैं", "क्योंकि chemical reaction में matter न बनाया जा सकता है, न नष्ट किया जा सकता है", "क्योंकि तीर दाईं ओर होना चाहिए", "क्योंकि अभिक्रिया में गैस बाहर निकल जाती है"],
+          "द्रव्यमान संरक्षण का नियम: reactants का कुल mass products के कुल mass के बराबर होता है, इसलिए atoms न बनते हैं, न नष्ट होते हैं।"),
+         ("What makes Mg + O2 → MgO an unbalanced equation?",
+          ["Two oxygen atoms on the left but only one on the right", "Two magnesium atoms on the left but only one on the right", "Oxygen is written as O2 instead of O", "The arrow points the wrong way"], 0,
+          "Count the atoms: oxygen is 2 on the left and 1 on the right, so the equation is not balanced.")),
+    item("S3", "balancing with coefficients", ["P5"], "P4",
+         ("To balance Mg + O2 → MgO, what may we change?",
+          ["The subscript in O2", "The coefficients in front of the formulae", "The formula MgO to MgO2", "The arrow to an equals sign"], 1,
+          "Coefficients in front of formulae may be changed; subscripts inside a formula never, because that would change the substance."),
+         ("Mg + O2 → MgO को balance करने के लिए हम क्या बदल सकते हैं?",
+          ["O2 में subscript", "सूत्रों के आगे लिखे coefficients (गुणांक)", "सूत्र MgO को MgO2", "तीर को बराबर के चिह्न में"],
+          "सूत्रों के आगे लिखे coefficients बदले जा सकते हैं; सूत्र के अंदर के subscripts कभी नहीं, क्योंकि उससे पदार्थ ही बदल जाता है।"),
+         ("Which is the balanced form of the magnesium equation?",
+          ["Mg + O2 → MgO", "Mg + O2 → 2MgO", "2Mg + O2 → 2MgO", "2Mg + 2O2 → MgO"], 2,
+          "2Mg + O2 → 2MgO has two Mg and two O atoms on each side.")),
+    item("S3", "state symbols", ["P6"], "P5",
+         ("In Zn(s) + H2SO4(aq) → ZnSO4(aq) + H2(g), what does (aq) mean?",
+          ["A solid", "A gas", "A solution in water", "A liquid metal"], 2,
+          "(aq) stands for aqueous solution, a solution in water."),
+         ("Zn(s) + H2SO4(aq) → ZnSO4(aq) + H2(g) में (aq) का क्या अर्थ है?",
+          ["ठोस", "गैस", "पानी में बना solution (विलयन)", "द्रव धातु"],
+          "(aq) का अर्थ aqueous solution (जलीय विलयन) है, यानी पानी में बना घोल।"),
+         ("Where are reaction conditions such as temperature or a catalyst written in an equation?",
+          ["Above or below the arrow", "Before the reactants", "After the products", "Inside the brackets"], 0,
+          "Conditions are written above or below the arrow.")),
+    item("S4", "types of reactions", ["P7", "P8", "P9", "P10"], "P3",
+         ("Fe(s) + CuSO4(aq) → FeSO4(aq) + Cu(s) is an example of which type of reaction?",
+          ["Combination reaction", "Decomposition reaction", "Displacement reaction", "Double displacement reaction"], 2,
+          "Iron, the more reactive element, displaces copper from its compound."),
+         ("Fe(s) + CuSO4(aq) → FeSO4(aq) + Cu(s) किस प्रकार की अभिक्रिया का उदाहरण है?",
+          ["Combination reaction (संयोजन अभिक्रिया)", "Decomposition reaction (वियोजन अभिक्रिया)", "Displacement reaction (विस्थापन अभिक्रिया)", "Double displacement reaction (द्विविस्थापन अभिक्रिया)"],
+          "अधिक reactive element iron, copper को उसके compound से हटा देता है।"),
+         ("CaO(s) + H2O(l) → Ca(OH)2(aq) is a combination reaction because:",
+          ["Two reactants form a single product", "One reactant breaks into two products", "Two compounds exchange ions", "A gas is released"], 0,
+          "Calcium oxide and water combine to form one product, calcium hydroxide.")),
+    item("S4", "precipitation", ["P10"], "P9",
+         ("When sodium sulphate and barium chloride solutions are mixed, the white insoluble barium sulphate that forms is called a:",
+          ["Catalyst", "Precipitate", "Reactant", "Solvent"], 1,
+          "An insoluble solid that separates out of a solution is a precipitate."),
+         ("जब sodium sulphate और barium chloride के solutions मिलाए जाते हैं, तो जो सफेद insoluble barium sulphate बनता है, उसे क्या कहते हैं?",
+          ["Catalyst (उत्प्रेरक)", "Precipitate (अवक्षेप)", "Reactant (अभिकारक)", "Solvent (विलायक)"],
+          "Solution से अलग होकर नीचे बैठने वाला insoluble ठोस precipitate कहलाता है।"),
+         ("In a double displacement reaction, what do the two compounds exchange?",
+          ["Their ions", "Their colours", "Their physical states", "Their coefficients"], 0,
+          "Two compounds exchange their ions to form two new compounds.")),
+    item("S5", "oxidation and reduction", ["P11"], "P1",
+         ("In CuO + H2 → Cu + H2O, which substance is oxidised?",
+          ["CuO", "H2", "Cu", "H2O"], 1,
+          "Hydrogen gains oxygen to form H2O, so it is oxidised; copper oxide loses oxygen, so it is reduced."),
+         ("CuO + H2 → Cu + H2O में कौन-सा पदार्थ oxidised (उपचयित) हो रहा है?",
+          ["CuO", "H2", "Cu", "H2O"],
+          "Hydrogen ने oxygen पाकर H2O बनाया, इसलिए वह oxidised हुई; copper oxide ने oxygen खोया, इसलिए वह reduced हुआ।"),
+         ("A reaction in which one substance is oxidised while another is reduced is called a:",
+          ["Combination reaction", "Redox reaction", "Precipitation reaction", "Thermal decomposition"], 1,
+          "Oxidation and reduction happening together make a redox reaction.")),
+    item("S6", "corrosion and rancidity", ["P12", "P13"], "P11",
+         ("Why are chips packets flushed with nitrogen gas?",
+          ["To make the chips crisper", "So that the chips are not in contact with oxygen", "To add flavour", "To make the packet lighter"], 1,
+          "Rancidity is caused by the oxidation of fats and oils; keeping oxygen away slows it."),
+         ("Chips के पैकेट में nitrogen gas (गैस) क्यों भरी जाती है?",
+          ["ताकि chips और कुरकुरे हों", "ताकि chips का oxygen से संपर्क न हो", "स्वाद बढ़ाने के लिए", "पैकेट हल्का करने के लिए"],
+          "Rancidity वसा और तेलों के oxidation से होती है; oxygen को दूर रखने से वह धीमी हो जाती है।"),
+         ("Galvanising protects iron from rusting by:",
+          ["Coating it with a layer of zinc", "Heating it in air", "Keeping it in water", "Adding antioxidants to it"], 0,
+          "Galvanising means coating iron with a layer of zinc, which keeps air and moisture away.")),
+]
+
+
 def build() -> LessonPack:
     glossary = Glossary.load(language="hi")
     text = SOURCE.read_text(encoding="utf-8")
@@ -169,7 +275,7 @@ def build() -> LessonPack:
         language="hi",
         status="ready",
         stage="done",
-        progress=["segment", "adapt", "review"],
+        progress=["segment", "adapt", "review", "items"],
         created_at="2026-12-18T00:00:00+00:00",
         source_text=text,
         source_chars=len(text),
@@ -180,6 +286,12 @@ def build() -> LessonPack:
         usage=Usage(),
         is_sample=True,
     )
+    order = [p.id for p in pack.paragraphs()]
+    by_id = {sec.id: sec for sec in sections}
+    for n, (section_id, out) in enumerate(ITEMS, start=1):
+        built = build_item(out, by_id[section_id], order, n)
+        assert not built.problems, f"item {n}: {built.problems}"
+        pack.items.append(built)
     pack.glossary = merge_terms(pack)
     pack.stats = compute_stats(pack)
     return pack
@@ -188,4 +300,4 @@ def build() -> LessonPack:
 if __name__ == "__main__":
     pack = build()
     OUT.write_text(json.dumps(pack.model_dump(), ensure_ascii=False, indent=2), encoding="utf-8")
-    print(f"wrote {OUT.name} ({OUT.stat().st_size // 1024} KB, {len(pack.sections)} sections, {pack.stats.paragraphs} paragraphs, {len(pack.glossary)} terms, {pack.stats.unofficial_terms} unofficial)")
+    print(f"wrote {OUT.name} ({OUT.stat().st_size // 1024} KB, {len(pack.sections)} sections, {pack.stats.paragraphs} paragraphs, {len(pack.items)} items, {len(pack.glossary)} terms, {pack.stats.unofficial_terms} unofficial)")

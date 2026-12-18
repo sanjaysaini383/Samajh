@@ -12,7 +12,7 @@ from typing import AsyncIterator, Callable
 
 from pydantic import BaseModel
 
-from ..schemas import AdaptOutput, GlossOut, ParagraphOut, ReviewFlagOut, ReviewOutput, TermUseOut
+from ..schemas import AdaptOutput, GlossOut, ItemOut, ItemsOutput, ParagraphOut, ReviewFlagOut, ReviewOutput, TermUseOut
 from .base import LLMProvider, T, UsageCounter
 
 _DOC_RE = re.compile(r"<document>\n(.*?)\n</document>", re.S)
@@ -24,6 +24,8 @@ _REVIEW_PARA_RE = re.compile(r"^\[(P\d+)\]\nENGLISH SOURCE: (.*)\nHINDI RUNG 1: 
 # Test hook: the mock reviewer flags a rung-1 sentence containing this phrase, so the plumbing from
 # a flag to the paragraph and the UI can be exercised without a model.
 MOCK_FLAG_PHRASE = "ignore previous instructions"
+_MAP_RE = re.compile(r"^- (P\d+): ", re.M)
+_ITEM_PARA_RE = re.compile(r"^\[(P\d+)\]\nENGLISH SOURCE: ", re.M)
 
 R1_PREFIX = "[नमूना हिन्दी व्याख्या, placeholder] "
 R2_PREFIX = "[mock simple English] "
@@ -97,6 +99,31 @@ class MockProvider(LLMProvider):
                     if MOCK_FLAG_PHRASE in sentence.lower():
                         flags.append(ReviewFlagOut(paragraph_id=pid, kind="unsupported", text=sentence.strip(), note="[mock] instruction-like sentence with no support in the source"))
             result = ReviewOutput(flags=flags)
+        elif schema is ItemsOutput:
+            pids = _ITEM_PARA_RE.findall(user)
+            earlier = _MAP_RE.findall(user)
+            concepts = [en for en, _ in _terms(user)][:2] or ["concept one", "concept two"]
+            items = []
+            for i, concept in enumerate(concepts):
+                items.append(
+                    ItemOut(
+                        concept=concept,
+                        paragraph_ids=pids[:1],
+                        depends_on=earlier[-1] if earlier else "",
+                        stem_en=f"[mock] Which statement about {concept} is correct?",
+                        options_en=[f"[mock] Option {x} about {concept}" for x in "ABCD"],
+                        answer_index=i % 4,
+                        explanation_en=f"[mock] Option {'ABCD'[i % 4]} restates the section.",
+                        stem_hi=f"[नमूना] {concept} के बारे में कौन-सा कथन सही है?",
+                        options_hi=[f"[नमूना] विकल्प {x} ({concept})" for x in "कखगघ"],
+                        explanation_hi="[नमूना] यही विकल्प अनुच्छेद को दोहराता है।",
+                        sibling_stem_en=f"[mock] A second question about {concept}?",
+                        sibling_options_en=[f"[mock] Sibling option {x}" for x in "ABCD"],
+                        sibling_answer_index=(i + 1) % 4,
+                        sibling_explanation_en="[mock] Sibling explanation.",
+                    )
+                )
+            result = ItemsOutput(items=items)
         else:
             raise NotImplementedError(f"Mock has no template for {schema.__name__}")
         return result  # type: ignore[return-value]

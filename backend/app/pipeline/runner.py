@@ -3,8 +3,9 @@ learner can start reading while the rest is still being written.
 
 Stages: segment (deterministic) -> adapt (model, per section in parallel; masking before, checks
 and unmasking after, one retry naming the failed checks) -> review (a second, cheaper model flags
-rung-1 sentences the source does not support) -> done. Every failure is written on the lesson and
-can be retried.
+rung-1 sentences the source does not support) -> items (model, per section: an English item, its
+Hindi twin and a sibling per concept) -> done. Every failure is written on the lesson and can be
+retried.
 """
 from __future__ import annotations
 
@@ -15,10 +16,11 @@ import time
 from ..config import MODEL_PRICES_USD_PER_MTOK, Settings
 from ..glossary import Glossary, normalise
 from ..llm import LLMProvider, UsageCounter, make_provider
-from ..prompts import adapt_system, adapt_user, review_system, review_user
-from ..schemas import AdaptOutput, Checks, Gloss, LessonPack, MaskSpanModel, PackStats, Paragraph, ParagraphOut, ReviewFlag, ReviewOutput, Section, TermUse, Usage
+from ..prompts import adapt_system, adapt_user, items_system, items_user, review_system, review_user
+from ..schemas import AdaptOutput, Checks, Gloss, Item, ItemsOutput, LessonPack, MaskSpanModel, PackStats, Paragraph, ParagraphOut, ReviewFlag, ReviewOutput, Section, TermUse, Usage
 from ..storage import Store
 from .checks import check_paragraph
+from .items import InvalidItem, build_item
 from .mask import MaskSpan, apply_spans, mask, unmask
 from .segment import segment
 
@@ -161,6 +163,40 @@ async def review_section(pack: LessonPack, sec: Section, provider: LLMProvider, 
     await store.save_lesson(pack)
 
 
+# ------------------------------------------------------------------------- items
+
+
+async def items_section(pack: LessonPack, sec: Section, provider: LLMProvider, settings: Settings, glossary: Glossary, usage: UsageCounter, store: Store) -> list[Item]:
+    order = [p.id for p in pack.paragraphs()]
+    earlier = [(p.id, " ".join(p.source.split()[:12]) + " ...") for s_ in pack.sections if s_.index < sec.index for p in s_.paragraphs]
+    paragraphs = [(p.id, masked_source(p), apply_spans(p.r1, spans_of(p))) for p in sec.paragraphs if p.r1]
+    if not paragraphs:
+        return []
+    terms = glossary.terms_in("\n".join(p.source for p in sec.paragraphs))
+    try:
+        out: ItemsOutput = await provider.structured(
+            system=items_system(), user=items_user(pack.title, sec.heading_en, earlier, terms, paragraphs), schema=ItemsOutput, effort=settings.effort, usage=usage
+        )
+    except Exception as exc:  # noqa: BLE001
+        log.exception("items for section %s failed", sec.id)
+        sec.error = f"items: {type(exc).__name__}: {exc}"
+        return []
+    items: list[Item] = []
+    for raw in out.items:
+        try:
+            item = build_item(raw, sec, order, number=0)
+        except InvalidItem as exc:
+            log.warning("section %s: dropped item '%s': %s", sec.id, raw.concept, exc)
+            continue
+        spans = [sp for p in sec.paragraphs for sp in spans_of(p)]
+        for text in (item.en, item.hi, item.sibling):
+            text.stem = unmask(text.stem, spans)
+            text.options = [unmask(o, spans) for o in text.options]
+            text.explanation = unmask(text.explanation, spans)
+        items.append(item)
+    return items
+
+
 # ------------------------------------------------------------------- aggregate
 
 
@@ -183,6 +219,7 @@ def compute_stats(pack: LessonPack) -> PackStats:
         needs_review=sum(1 for p in paras if p.checks.status in {"needs_review", "failed"}),
         review_flags=sum(len(p.review_flags) for p in paras),
         unofficial_terms=sum(1 for t in pack.glossary if not t.official),
+        items=len(pack.items),
     )
 
 
@@ -243,11 +280,19 @@ async def run_pipeline(
         async def do_review():
             await asyncio.gather(*(guarded(review_section, pack, sec, review_provider, usage, store) for sec in pack.sections if sec.status == "ready"))
 
+        async def do_items():
+            results = await asyncio.gather(*(items_section(pack, sec, provider, settings, glossary, usage, store) for sec in pack.sections if sec.status == "ready"))
+            pack.items = []
+            for item in (it for group in results for it in group):
+                item.id = f"I{len(pack.items) + 1}"
+                pack.items.append(item)
+
         await stage("segment", do_segment)
         await stage("adapt", do_adapt)
         pack.glossary = merge_terms(pack)
         if not settings.skip_review:
             await stage("review", do_review)
+        await stage("items", do_items)
         pack.status = "ready"
         pack.stage = "done"
     except Exception as exc:  # noqa: BLE001 - report every failure on the lesson itself

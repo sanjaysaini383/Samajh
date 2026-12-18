@@ -7,7 +7,8 @@
   "progress": [
     "segment",
     "adapt",
-    "review"
+    "review",
+    "items"
   ],
   "error": null,
   "created_at": "2026-12-18T00:00:00+00:00",
@@ -920,6 +921,390 @@
       "error": null
     }
   ],
+  "items": [
+    {
+      "id": "I1",
+      "section_id": "S1",
+      "concept": "signs of a chemical reaction",
+      "paragraph_ids": [
+        "P2"
+      ],
+      "depends_on": "P1",
+      "answer_index": 3,
+      "en": {
+        "stem": "Which of these is NOT a sign that a chemical reaction has taken place?",
+        "options": [
+          "A change in colour",
+          "The evolution of a gas",
+          "A change in temperature",
+          "A change in the position of the container"
+        ],
+        "explanation": "Colour, gas and temperature changes are the signs the chapter lists; moving the container changes nothing in the substances."
+      },
+      "hi": {
+        "stem": "इनमें से कौन-सा chemical reaction (रासायनिक अभिक्रिया) होने का संकेत नहीं है?",
+        "options": [
+          "रंग में बदलाव",
+          "गैस का निकलना",
+          "ताप में बदलाव",
+          "बर्तन की जगह में बदलाव"
+        ],
+        "explanation": "रंग, गैस और ताप में बदलाव अध्याय में दिए संकेत हैं; बर्तन हिलाने से पदार्थ नहीं बदलते।"
+      },
+      "sibling": {
+        "stem": "When magnesium ribbon is burnt in air, which sign of a chemical reaction is seen?",
+        "options": [
+          "A white powder forms with a dazzling white flame",
+          "The ribbon becomes longer",
+          "The ribbon melts and then freezes back",
+          "Nothing visible happens"
+        ],
+        "explanation": "Magnesium burns with a dazzling white flame and turns into white magnesium oxide, a new substance with new properties."
+      },
+      "sibling_answer_index": 0,
+      "problems": []
+    },
+    {
+      "id": "I2",
+      "section_id": "S2",
+      "concept": "reactants and products",
+      "paragraph_ids": [
+        "P3"
+      ],
+      "depends_on": "P1",
+      "answer_index": 0,
+      "en": {
+        "stem": "In the word-equation 'magnesium plus oxygen gives magnesium oxide', which substances are the reactants?",
+        "options": [
+          "Magnesium and oxygen",
+          "Magnesium oxide only",
+          "Oxygen and magnesium oxide",
+          "Magnesium only"
+        ],
+        "explanation": "Reactants are the substances we start with, written on the left of the arrow."
+      },
+      "hi": {
+        "stem": "शब्द-समीकरण 'magnesium plus oxygen gives magnesium oxide' में reactants (अभिकारक) कौन-से पदार्थ हैं?",
+        "options": [
+          "Magnesium और oxygen",
+          "सिर्फ magnesium oxide",
+          "Oxygen और magnesium oxide",
+          "सिर्फ magnesium"
+        ],
+        "explanation": "Reactants वे पदार्थ हैं जिनसे हम शुरू करते हैं; वे तीर के बाईं ओर लिखे जाते हैं।"
+      },
+      "sibling": {
+        "stem": "In a chemical equation, on which side of the arrow are the products written?",
+        "options": [
+          "On the left-hand side",
+          "On the right-hand side",
+          "Above the arrow",
+          "Below the arrow"
+        ],
+        "explanation": "Products are written on the right-hand side; the arrow points towards them."
+      },
+      "sibling_answer_index": 1,
+      "problems": []
+    },
+    {
+      "id": "I3",
+      "section_id": "S2",
+      "concept": "law of conservation of mass",
+      "paragraph_ids": [
+        "P4"
+      ],
+      "depends_on": "P3",
+      "answer_index": 1,
+      "en": {
+        "stem": "Why must the number of atoms of each element be the same on both sides of a chemical equation?",
+        "options": [
+          "Because reactants are always heavier than products",
+          "Because matter can neither be created nor destroyed in a chemical reaction",
+          "Because the arrow must point to the right",
+          "Because gases escape during a reaction"
+        ],
+        "explanation": "By the law of conservation of mass the total mass of reactants equals the total mass of products, so atoms are neither created nor destroyed."
+      },
+      "hi": {
+        "stem": "किसी chemical equation (रासायनिक समीकरण) में हर element (तत्व) के atoms की संख्या दोनों ओर बराबर क्यों होनी चाहिए?",
+        "options": [
+          "क्योंकि reactants हमेशा products से भारी होते हैं",
+          "क्योंकि chemical reaction में matter न बनाया जा सकता है, न नष्ट किया जा सकता है",
+          "क्योंकि तीर दाईं ओर होना चाहिए",
+          "क्योंकि अभिक्रिया में गैस बाहर निकल जाती है"
+        ],
+        "explanation": "द्रव्यमान संरक्षण का नियम: reactants का कुल mass products के कुल mass के बराबर होता है, इसलिए atoms न बनते हैं, न नष्ट होते हैं।"
+      },
+      "sibling": {
+        "stem": "What makes Mg + O2 → MgO an unbalanced equation?",
+        "options": [
+          "Two oxygen atoms on the left but only one on the right",
+          "Two magnesium atoms on the left but only one on the right",
+          "Oxygen is written as O2 instead of O",
+          "The arrow points the wrong way"
+        ],
+        "explanation": "Count the atoms: oxygen is 2 on the left and 1 on the right, so the equation is not balanced."
+      },
+      "sibling_answer_index": 0,
+      "problems": []
+    },
+    {
+      "id": "I4",
+      "section_id": "S3",
+      "concept": "balancing with coefficients",
+      "paragraph_ids": [
+        "P5"
+      ],
+      "depends_on": "P4",
+      "answer_index": 1,
+      "en": {
+        "stem": "To balance Mg + O2 → MgO, what may we change?",
+        "options": [
+          "The subscript in O2",
+          "The coefficients in front of the formulae",
+          "The formula MgO to MgO2",
+          "The arrow to an equals sign"
+        ],
+        "explanation": "Coefficients in front of formulae may be changed; subscripts inside a formula never, because that would change the substance."
+      },
+      "hi": {
+        "stem": "Mg + O2 → MgO को balance करने के लिए हम क्या बदल सकते हैं?",
+        "options": [
+          "O2 में subscript",
+          "सूत्रों के आगे लिखे coefficients (गुणांक)",
+          "सूत्र MgO को MgO2",
+          "तीर को बराबर के चिह्न में"
+        ],
+        "explanation": "सूत्रों के आगे लिखे coefficients बदले जा सकते हैं; सूत्र के अंदर के subscripts कभी नहीं, क्योंकि उससे पदार्थ ही बदल जाता है।"
+      },
+      "sibling": {
+        "stem": "Which is the balanced form of the magnesium equation?",
+        "options": [
+          "Mg + O2 → MgO",
+          "Mg + O2 → 2MgO",
+          "2Mg + O2 → 2MgO",
+          "2Mg + 2O2 → MgO"
+        ],
+        "explanation": "2Mg + O2 → 2MgO has two Mg and two O atoms on each side."
+      },
+      "sibling_answer_index": 2,
+      "problems": []
+    },
+    {
+      "id": "I5",
+      "section_id": "S3",
+      "concept": "state symbols",
+      "paragraph_ids": [
+        "P6"
+      ],
+      "depends_on": "P5",
+      "answer_index": 2,
+      "en": {
+        "stem": "In Zn(s) + H2SO4(aq) → ZnSO4(aq) + H2(g), what does (aq) mean?",
+        "options": [
+          "A solid",
+          "A gas",
+          "A solution in water",
+          "A liquid metal"
+        ],
+        "explanation": "(aq) stands for aqueous solution, a solution in water."
+      },
+      "hi": {
+        "stem": "Zn(s) + H2SO4(aq) → ZnSO4(aq) + H2(g) में (aq) का क्या अर्थ है?",
+        "options": [
+          "ठोस",
+          "गैस",
+          "पानी में बना solution (विलयन)",
+          "द्रव धातु"
+        ],
+        "explanation": "(aq) का अर्थ aqueous solution (जलीय विलयन) है, यानी पानी में बना घोल।"
+      },
+      "sibling": {
+        "stem": "Where are reaction conditions such as temperature or a catalyst written in an equation?",
+        "options": [
+          "Above or below the arrow",
+          "Before the reactants",
+          "After the products",
+          "Inside the brackets"
+        ],
+        "explanation": "Conditions are written above or below the arrow."
+      },
+      "sibling_answer_index": 0,
+      "problems": []
+    },
+    {
+      "id": "I6",
+      "section_id": "S4",
+      "concept": "types of reactions",
+      "paragraph_ids": [
+        "P7",
+        "P8",
+        "P9",
+        "P10"
+      ],
+      "depends_on": "P3",
+      "answer_index": 2,
+      "en": {
+        "stem": "Fe(s) + CuSO4(aq) → FeSO4(aq) + Cu(s) is an example of which type of reaction?",
+        "options": [
+          "Combination reaction",
+          "Decomposition reaction",
+          "Displacement reaction",
+          "Double displacement reaction"
+        ],
+        "explanation": "Iron, the more reactive element, displaces copper from its compound."
+      },
+      "hi": {
+        "stem": "Fe(s) + CuSO4(aq) → FeSO4(aq) + Cu(s) किस प्रकार की अभिक्रिया का उदाहरण है?",
+        "options": [
+          "Combination reaction (संयोजन अभिक्रिया)",
+          "Decomposition reaction (वियोजन अभिक्रिया)",
+          "Displacement reaction (विस्थापन अभिक्रिया)",
+          "Double displacement reaction (द्विविस्थापन अभिक्रिया)"
+        ],
+        "explanation": "अधिक reactive element iron, copper को उसके compound से हटा देता है।"
+      },
+      "sibling": {
+        "stem": "CaO(s) + H2O(l) → Ca(OH)2(aq) is a combination reaction because:",
+        "options": [
+          "Two reactants form a single product",
+          "One reactant breaks into two products",
+          "Two compounds exchange ions",
+          "A gas is released"
+        ],
+        "explanation": "Calcium oxide and water combine to form one product, calcium hydroxide."
+      },
+      "sibling_answer_index": 0,
+      "problems": []
+    },
+    {
+      "id": "I7",
+      "section_id": "S4",
+      "concept": "precipitation",
+      "paragraph_ids": [
+        "P10"
+      ],
+      "depends_on": "P9",
+      "answer_index": 1,
+      "en": {
+        "stem": "When sodium sulphate and barium chloride solutions are mixed, the white insoluble barium sulphate that forms is called a:",
+        "options": [
+          "Catalyst",
+          "Precipitate",
+          "Reactant",
+          "Solvent"
+        ],
+        "explanation": "An insoluble solid that separates out of a solution is a precipitate."
+      },
+      "hi": {
+        "stem": "जब sodium sulphate और barium chloride के solutions मिलाए जाते हैं, तो जो सफेद insoluble barium sulphate बनता है, उसे क्या कहते हैं?",
+        "options": [
+          "Catalyst (उत्प्रेरक)",
+          "Precipitate (अवक्षेप)",
+          "Reactant (अभिकारक)",
+          "Solvent (विलायक)"
+        ],
+        "explanation": "Solution से अलग होकर नीचे बैठने वाला insoluble ठोस precipitate कहलाता है।"
+      },
+      "sibling": {
+        "stem": "In a double displacement reaction, what do the two compounds exchange?",
+        "options": [
+          "Their ions",
+          "Their colours",
+          "Their physical states",
+          "Their coefficients"
+        ],
+        "explanation": "Two compounds exchange their ions to form two new compounds."
+      },
+      "sibling_answer_index": 0,
+      "problems": []
+    },
+    {
+      "id": "I8",
+      "section_id": "S5",
+      "concept": "oxidation and reduction",
+      "paragraph_ids": [
+        "P11"
+      ],
+      "depends_on": "P1",
+      "answer_index": 1,
+      "en": {
+        "stem": "In CuO + H2 → Cu + H2O, which substance is oxidised?",
+        "options": [
+          "CuO",
+          "H2",
+          "Cu",
+          "H2O"
+        ],
+        "explanation": "Hydrogen gains oxygen to form H2O, so it is oxidised; copper oxide loses oxygen, so it is reduced."
+      },
+      "hi": {
+        "stem": "CuO + H2 → Cu + H2O में कौन-सा पदार्थ oxidised (उपचयित) हो रहा है?",
+        "options": [
+          "CuO",
+          "H2",
+          "Cu",
+          "H2O"
+        ],
+        "explanation": "Hydrogen ने oxygen पाकर H2O बनाया, इसलिए वह oxidised हुई; copper oxide ने oxygen खोया, इसलिए वह reduced हुआ।"
+      },
+      "sibling": {
+        "stem": "A reaction in which one substance is oxidised while another is reduced is called a:",
+        "options": [
+          "Combination reaction",
+          "Redox reaction",
+          "Precipitation reaction",
+          "Thermal decomposition"
+        ],
+        "explanation": "Oxidation and reduction happening together make a redox reaction."
+      },
+      "sibling_answer_index": 1,
+      "problems": []
+    },
+    {
+      "id": "I9",
+      "section_id": "S6",
+      "concept": "corrosion and rancidity",
+      "paragraph_ids": [
+        "P12",
+        "P13"
+      ],
+      "depends_on": "P11",
+      "answer_index": 1,
+      "en": {
+        "stem": "Why are chips packets flushed with nitrogen gas?",
+        "options": [
+          "To make the chips crisper",
+          "So that the chips are not in contact with oxygen",
+          "To add flavour",
+          "To make the packet lighter"
+        ],
+        "explanation": "Rancidity is caused by the oxidation of fats and oils; keeping oxygen away slows it."
+      },
+      "hi": {
+        "stem": "Chips के पैकेट में nitrogen gas (गैस) क्यों भरी जाती है?",
+        "options": [
+          "ताकि chips और कुरकुरे हों",
+          "ताकि chips का oxygen से संपर्क न हो",
+          "स्वाद बढ़ाने के लिए",
+          "पैकेट हल्का करने के लिए"
+        ],
+        "explanation": "Rancidity वसा और तेलों के oxidation से होती है; oxygen को दूर रखने से वह धीमी हो जाती है।"
+      },
+      "sibling": {
+        "stem": "Galvanising protects iron from rusting by:",
+        "options": [
+          "Coating it with a layer of zinc",
+          "Heating it in air",
+          "Keeping it in water",
+          "Adding antioxidants to it"
+        ],
+        "explanation": "Galvanising means coating iron with a layer of zinc, which keeps air and moisture away."
+      },
+      "sibling_answer_index": 0,
+      "problems": []
+    }
+  ],
   "glossary": [
     {
       "en": "antioxidant",
@@ -1189,7 +1574,7 @@
     "needs_review": 0,
     "review_flags": 0,
     "unofficial_terms": 1,
-    "items": 0
+    "items": 9
   },
   "model": "reference",
   "review_model": "reference",

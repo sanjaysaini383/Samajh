@@ -59,6 +59,32 @@ class ReviewOutput(BaseModel):
 
 
 # --------------------------------------------------------------------------------------
+# LLM output: bilingual items for one section
+# --------------------------------------------------------------------------------------
+
+
+class ItemOut(BaseModel):
+    concept: str = Field(description="The concept tested, one to four English words")
+    paragraph_ids: list[str] = Field(description="Ids of the paragraphs in this section that teach the concept, e.g. [\"P7\"]")
+    depends_on: str = Field(description="Id of one earlier paragraph a learner who is wrong in both languages should re-read, e.g. P3")
+    stem_en: str = Field(description="The question in English, as an exam would ask it")
+    options_en: list[str] = Field(description="Exactly four options in English")
+    answer_index: int = Field(description="0-based index of the correct option; the same for the English and the Hindi item")
+    explanation_en: str = Field(description="One line saying why the key is right")
+    stem_hi: str = Field(description="The same question in Hindi (Devanagari), technical terms kept in English with the Hindi term in brackets")
+    options_hi: list[str] = Field(description="The same four options in the same order, in Hindi; formulas, numbers and English terms stay as they are")
+    explanation_hi: str = Field(description="The explanation in Hindi")
+    sibling_stem_en: str = Field(description="A second English question on the same concept with a different example, number or wording")
+    sibling_options_en: list[str] = Field(description="Exactly four options in English")
+    sibling_answer_index: int = Field(description="0-based index of the sibling's correct option")
+    sibling_explanation_en: str = Field(description="One line saying why the sibling's key is right")
+
+
+class ItemsOutput(BaseModel):
+    items: list[ItemOut] = Field(description="Two or three concepts for this section")
+
+
+# --------------------------------------------------------------------------------------
 # Lesson Pack (stored and served)
 # --------------------------------------------------------------------------------------
 
@@ -121,6 +147,26 @@ class Section(BaseModel):
     error: str | None = None
 
 
+class ItemText(BaseModel):
+    stem: str
+    options: list[str]
+    explanation: str = ""
+
+
+class Item(BaseModel):
+    id: str
+    section_id: str
+    concept: str
+    paragraph_ids: list[str] = []
+    depends_on: str = ""  # an earlier paragraph id, or "" when none applies
+    answer_index: int
+    en: ItemText
+    hi: ItemText  # same stem meaning, same options in the same order, same key
+    sibling: ItemText  # a second English item on the concept, asked after a "language" diagnosis
+    sibling_answer_index: int
+    problems: list[str] = []  # validator notes that did not make the item unusable
+
+
 class PackStats(BaseModel):
     paragraphs: int = 0
     checks_ok_first_try: int = 0
@@ -153,6 +199,7 @@ class LessonPack(BaseModel):
     source_text: str
     source_chars: int = 0
     sections: list[Section] = []
+    items: list[Item] = []
     glossary: list[TermUse] = []
     stats: PackStats = PackStats()
     model: str = ""
@@ -182,6 +229,7 @@ class LessonSummary(BaseModel):
     created_at: str
     sections: int
     paragraphs: int
+    items: int = 0
     needs_review: int = 0
     is_sample: bool = False
 

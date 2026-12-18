@@ -52,7 +52,7 @@ def test_full_pipeline_with_mock(store, settings, glossary):
     asyncio.run(store.save_lesson(pack))
     result = asyncio.run(run_pipeline("t1", store, settings, provider=MockProvider(), glossary=glossary))
     assert result.status == "ready", result.error
-    assert result.progress == ["segment", "adapt", "review"]
+    assert result.progress == ["segment", "adapt", "review", "items"]
     assert result.sections and all(s.status == "ready" for s in result.sections)
     assert all(s.heading_hi for s in result.sections)
     for p in result.paragraphs():
@@ -66,8 +66,16 @@ def test_full_pipeline_with_mock(store, settings, glossary):
     assert any(t.en == "chemical reaction" and t.hi == "रासायनिक अभिक्रिया" and t.official for t in p1.terms)
     assert result.glossary and all(t.official for t in result.glossary)
     assert result.stats.paragraphs == len(result.paragraphs())
-    assert result.usage.calls == 2 * len(result.sections)  # one adapt and one review call per section
-    assert set(result.stage_seconds) == {"segment", "adapt", "review"}
+    assert result.usage.calls == 3 * len(result.sections)  # adapt, review and items calls per section
+    assert set(result.stage_seconds) == {"segment", "adapt", "review", "items"}
+    assert len(result.items) == 2 * len(result.sections) and result.stats.items == len(result.items)
+    assert [it.id for it in result.items] == [f"I{i}" for i in range(1, len(result.items) + 1)]
+    order = [p.id for p in result.paragraphs()]
+    for it in result.items:
+        assert len(it.en.options) == 4 and len(it.hi.options) == 4 and len(it.sibling.options) == 4
+        assert it.paragraph_ids and all(pid in order for pid in it.paragraph_ids)
+        assert not it.depends_on or order.index(it.depends_on) < order.index(it.paragraph_ids[0])
+    assert result.items[0].depends_on == "" and result.items[2].depends_on != ""
     assert result.review_model == "mock-model" and result.stats.review_flags == 0
     saved = asyncio.run(store.get_lesson("t1"))
     assert saved.status == "ready"
@@ -93,7 +101,7 @@ def test_skip_review_setting(store, glossary):
     settings = replace(get_settings(), skip_review=True)
     asyncio.run(store.save_lesson(_pack(SAMPLE.read_text(encoding="utf-8"))))
     result = asyncio.run(run_pipeline("t1", store, settings, provider=MockProvider(), glossary=glossary))
-    assert result.status == "ready" and result.progress == ["segment", "adapt"]
+    assert result.status == "ready" and result.progress == ["segment", "adapt", "items"]
 
 
 def test_pipeline_marks_failure(store, settings, glossary):

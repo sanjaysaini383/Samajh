@@ -74,6 +74,7 @@ class Store:
                     created_at=pack.created_at,
                     sections=len(pack.sections),
                     paragraphs=pack.stats.paragraphs,
+                    items=len(pack.items),
                     needs_review=pack.stats.needs_review,
                     is_sample=pack.is_sample,
                 )
