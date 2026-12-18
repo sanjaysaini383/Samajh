@@ -120,6 +120,17 @@ class ReviewFlag(BaseModel):
     note: str = ""
 
 
+class TeacherMark(BaseModel):
+    """A teacher's latest verdict on one rung of a paragraph. `corrected` means the rung text was
+    replaced by the teacher's correction; the checks on that text are kept for information only."""
+
+    verdict: Literal["ok", "minor", "wrong"]
+    reviewer: str = ""
+    at: str = ""
+    corrected: bool = False
+    check_failures: list[str] = []
+
+
 class Paragraph(BaseModel):
     id: str
     section_id: str
@@ -132,6 +143,7 @@ class Paragraph(BaseModel):
     masks: list[MaskSpanModel] = []
     checks: Checks = Checks()
     review_flags: list[ReviewFlag] = []
+    teacher: dict[str, TeacherMark] = {}  # keyed by rung: "1", "2"
 
     def rung(self, n: int) -> str:
         return {1: self.r1, 2: self.r2}.get(n, self.source)
@@ -175,6 +187,8 @@ class PackStats(BaseModel):
     review_flags: int = 0
     unofficial_terms: int = 0
     items: int = 0
+    teacher_reviewed: int = 0
+    teacher_corrected: int = 0
 
 
 class Usage(BaseModel):
@@ -288,3 +302,12 @@ class ReviewRequest(BaseModel):
     reviewer: str = Field(default="", description="Reviewer initials or code")
     verdict: Literal["ok", "minor", "wrong"]
     correction: str = ""
+    apply: bool = Field(default=False, description="Replace the rung text with the correction (minor or wrong, non-empty correction)")
+
+
+class ApproveTermRequest(BaseModel):
+    lang: str = "hi"
+    en: str
+    hi: str
+    reviewer: str = ""
+    lesson_id: str = Field(default="", description="If given, matching unofficial terms in this lesson become official")

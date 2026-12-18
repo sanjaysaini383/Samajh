@@ -3,7 +3,9 @@
    same at every rung. Markers from the pipeline (needs review, second-model flags, unofficial
    terms) are shown, never hidden. */
 
+import { api } from './api.js';
 import { t } from './i18n.js';
+import { prefs } from './store.js';
 import { tts } from './speech.js';
 import { el, session, rungText } from './session.js';
 
@@ -64,10 +66,21 @@ function renderText(text, p, rung) {
   return node;
 }
 
+export function teacherBadge(p, rung) {
+  const m = p.teacher && p.teacher[String(rung)];
+  if (!m) return null;
+  const who = m.reviewer ? ` (${m.reviewer})` : '';
+  if (m.corrected) return el('span', { class: 'badge badge-ok' }, `${t('teacher_corrected')}${who}`);
+  if (m.verdict === 'ok') return el('span', { class: 'badge badge-ok' }, `${t('teacher_ok')}${who}`);
+  return el('span', { class: 'badge badge-warn' }, `${t('teacher_verdict')}: ${t(`verdict_${m.verdict}`)}${who}`);
+}
+
 function markers(p) {
   const out = [];
-  if (p.checks && p.checks.status === 'needs_review') out.push(el('span', { class: 'badge badge-bad', title: t('needs_review_help') }, t('needs_review')));
+  const teacherSeen = p.teacher && p.teacher['1'];
+  if (!teacherSeen && p.checks && p.checks.status === 'needs_review') out.push(el('span', { class: 'badge badge-bad', title: t('needs_review_help') }, t('needs_review')));
   if (p.checks && p.checks.status === 'failed') out.push(el('span', { class: 'badge badge-bad' }, t('section_failed')));
+  for (const rung of [1, 2]) { const b = teacherBadge(p, rung); if (b) out.push(b); }
   if (p.review_flags && p.review_flags.length) out.push(el('span', { class: 'badge badge-warn', title: t('flagged_help') }, `${t('flagged')} (${p.review_flags.length})`));
   if ((p.terms || []).some((x) => !x.official)) out.push(el('span', { class: 'badge badge-info', title: t('unofficial_help') }, t('unofficial')));
   return out;
@@ -81,6 +94,7 @@ function flagList(p) {
 }
 
 function failureList(p) {
+  if (p.teacher && p.teacher['1']) return null; // a teacher has read it; the pipeline's complaint is history
   if (!p.checks || !p.checks.failures || !p.checks.failures.length) return null;
   return el('details', { class: 'failures' }, el('summary', {}, `${t('check_failures')} (${p.checks.failures.length})`),
     el('ul', {}, p.checks.failures.map((f) => el('li', {}, f))));
@@ -179,11 +193,29 @@ export function renderGlossary(root, pack, fileCount) {
   const terms = [...(pack.glossary || [])].sort((a, b) => a.en.localeCompare(b.en));
   const search = el('input', { type: 'search', placeholder: 'search', 'aria-label': 'search terms' });
   const list = el('div', { class: 'gloss' });
+  const approve = async (x, button) => {
+    let reviewer = prefs.get('reviewer', '');
+    if (!reviewer) { reviewer = (prompt(t('reviewer')) || '').trim(); if (!reviewer) return; prefs.set('reviewer', reviewer); }
+    button.disabled = true;
+    try {
+      await api.approveTerm({ lang: pack.language || 'hi', en: x.en, hi: x.hi, reviewer, lesson_id: pack.id });
+      x.official = true;
+      for (const p of (pack.sections || []).flatMap((s) => s.paragraphs || [])) for (const u of p.terms || []) if (u.en === x.en && u.hi === x.hi) u.official = true;
+      toast(t('approved'));
+      draw();
+    } catch (err) { button.disabled = false; toast(`${t('error_generic')}: ${err.message}`); }
+  };
   const draw = () => {
     const q = search.value.trim().toLowerCase();
-    list.replaceChildren(...terms.filter((x) => !q || x.en.toLowerCase().includes(q) || x.hi.includes(q)).map((x) =>
-      el('div', { class: 'gloss-row' }, el('span', { class: 'term-en' }, x.en), el('span', { class: 'term-hi', lang: 'hi' }, x.hi),
-        x.official ? null : el('span', { class: 'badge badge-info', title: t('unofficial_help') }, t('unofficial')))));
+    list.replaceChildren(...terms.filter((x) => !q || x.en.toLowerCase().includes(q) || x.hi.includes(q)).map((x) => {
+      const row = el('div', { class: 'gloss-row' }, el('span', { class: 'term-en' }, x.en), el('span', { class: 'term-hi', lang: 'hi' }, x.hi));
+      if (!x.official) {
+        const btn = el('button', { class: 'btn btn-sm', type: 'button', title: t('approve_term_help') }, t('approve_term'));
+        btn.addEventListener('click', () => approve(x, btn));
+        row.append(el('span', { class: 'row' }, el('span', { class: 'badge badge-info', title: t('unofficial_help') }, t('unofficial')), btn));
+      }
+      return row;
+    }));
   };
   search.addEventListener('input', draw);
   root.append(el('div', { class: 'card' },

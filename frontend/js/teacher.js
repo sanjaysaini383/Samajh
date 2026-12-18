@@ -6,6 +6,7 @@ import { api } from './api.js';
 import { t } from './i18n.js';
 import { prefs } from './store.js';
 import { el, paragraphsOf } from './session.js';
+import { teacherBadge } from './reader.js';
 
 function order(p) {
   if (p.checks && (p.checks.status === 'needs_review' || p.checks.status === 'failed')) return 0;
@@ -26,6 +27,8 @@ function statCard(pack) {
     [t('flagged'), s.review_flags ?? 0],
     [t('unofficial'), s.unofficial_terms ?? 0],
     [t('items'), s.items ?? 0],
+    [t('reviewed'), s.teacher_reviewed ?? 0],
+    [t('teacher_corrected'), s.teacher_corrected ?? 0],
   ];
   if (u.calls) cells.push([t('cost'), `₹${(u.estimated_inr ?? 0).toFixed(2)}`], [t('seconds'), `${Math.round(u.seconds || 0)} s`]);
   return el('div', { class: 'stat-grid' }, cells.map(([k, v]) => el('div', { class: 'stat' }, el('div', { class: 'v' }, String(v)), el('div', { class: 'k' }, k))));
@@ -74,25 +77,38 @@ export async function renderReview(root, pack) {
       const name = `verdict-${p.id}-${rung}`;
       const radios = ['ok', 'minor', 'wrong'].map((v) => el('label', {}, el('input', { type: 'radio', name, value: v, checked: prev && prev.verdict === v ? true : null }), t(`verdict_${v}`)));
       const correction = el('textarea', { rows: 2, placeholder: t('correction'), 'aria-label': t('correction') }, prev ? prev.correction : '');
-      const status = el('span', { class: 'small muted' }, prev ? `${t('saved')}: ${prev.verdict}${prev.reviewer ? ` (${prev.reviewer})` : ''}` : '');
+      const applyBox = el('input', { type: 'checkbox' });
+      const applyLabel = el('label', { class: 'apply-label' }, applyBox, ' ', t('apply_correction'));
+      const status = el('div', { class: 'small muted' }, prev ? `${t('saved')}: ${prev.verdict}${prev.reviewer ? ` (${prev.reviewer})` : ''}` : '');
+      const rungText = el('p', { class: `para rung-${rung}`, lang: rung === 1 ? 'hi' : 'en' }, text);
+      const markRow = el('div', { class: 'markers' }, teacherBadge(p, rung));
       const save = el('button', { class: 'btn btn-sm btn-dark', type: 'button' }, t('save_verdict'));
       save.addEventListener('click', async () => {
         const picked = card.querySelector(`input[name="${name}"]:checked`);
         if (!picked) return;
         save.disabled = true;
         try {
-          const res = await api.addReview(pack.id, { paragraph_id: p.id, rung, reviewer: reviewer.value.trim(), verdict: picked.value, correction: correction.value });
-          status.textContent = `${t('saved')}: ${picked.value}`;
+          const apply = applyBox.checked && picked.value !== 'ok' && correction.value.trim().length > 0;
+          const res = await api.addReview(pack.id, { paragraph_id: p.id, rung, reviewer: reviewer.value.trim(), verdict: picked.value, correction: correction.value, apply });
+          status.replaceChildren(`${t('saved')}: ${picked.value}`);
+          if (res.applied) {
+            p.r1 = res.paragraph.r1; p.r2 = res.paragraph.r2; p.teacher = res.paragraph.teacher;
+            rungText.textContent = rung === 1 ? p.r1 : p.r2;
+            const failures = (res.paragraph.teacher[String(rung)] || {}).check_failures || [];
+            status.replaceChildren(...[t('applied'), failures.length ? el('div', {}, t('correction_checks'), el('ul', {}, failures.map((f) => el('li', {}, f)))) : null].filter(Boolean));
+          } else if (res.paragraph) { p.teacher = res.paragraph.teacher; }
+          markRow.replaceChildren(teacherBadge(p, rung));
           drawCounts(res.counts);
         } catch (err) {
           status.textContent = err.offline ? t('ask_offline') : `${t('error_generic')}: ${err.message}`;
         } finally { save.disabled = false; }
       });
       card.append(el('div', { class: 'review-rung' },
-        el('div', { class: 'lab' }, t(`rung_${rung}_long`)),
-        el('p', { class: `para rung-${rung}`, lang: rung === 1 ? 'hi' : 'en' }, text),
+        el('div', { class: 'row' }, el('div', { class: 'lab' }, t(`rung_${rung}_long`)), markRow),
+        rungText,
         el('div', { class: 'choice' }, radios),
         correction,
+        applyLabel,
         el('div', { class: 'row' }, save, status)));
     }
     root.append(card);

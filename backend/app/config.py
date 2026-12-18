@@ -62,6 +62,9 @@ class Settings:
     max_sections: int
     skip_review: bool
     usd_to_inr: float
+    glossary_dir: Path = GLOSSARY_DIR
+    api_token: str = ""  # when set, creating lessons, retrying and asking need the X-Samajh-Token header
+    daily_budget_inr: float = 0.0  # 0 = no cap; otherwise new generation stops when today's estimated spend passes it
 
     @property
     def has_credentials(self) -> bool:
@@ -90,4 +93,7 @@ def get_settings() -> Settings:
         max_sections=int(os.environ.get("SAMAJH_MAX_SECTIONS") or 12),
         skip_review=_env_bool("SAMAJH_SKIP_REVIEW", False),
         usd_to_inr=float(os.environ.get("SAMAJH_USD_TO_INR") or 85),
+        glossary_dir=Path(os.environ.get("SAMAJH_GLOSSARY_DIR") or GLOSSARY_DIR),
+        api_token=(os.environ.get("SAMAJH_API_TOKEN") or "").strip(),
+        daily_budget_inr=float(os.environ.get("SAMAJH_DAILY_BUDGET_INR") or 0),
     )

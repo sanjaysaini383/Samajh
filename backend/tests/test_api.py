@@ -1,5 +1,8 @@
 import time
 
+import shutil
+from dataclasses import replace
+
 import pytest
 from fastapi.testclient import TestClient
 
@@ -12,6 +15,10 @@ from app.storage import Store
 def client(tmp_path):
     settings = get_settings()
     assert settings.provider == "mock"
+    glossary_dir = tmp_path / "glossary"
+    glossary_dir.mkdir()
+    shutil.copy(settings.glossary_dir / "hi.csv", glossary_dir / "hi.csv")
+    settings = replace(settings, glossary_dir=glossary_dir)  # approvals must never touch the real file
     store = Store(tmp_path / "api.db")
     app = create_app(settings=settings, store=store)
     with TestClient(app) as c:
@@ -139,6 +146,53 @@ def test_reviews_and_glossary(client):
     assert g["language"] == "hi" and len(g["terms"]) >= 120
     assert any(t["en"] == "limiting reagent" and t["status"] == "curated" for t in g["terms"])
     assert client.get("/api/glossary?lang=kn").status_code == 404
+
+
+def test_teacher_correction_replaces_the_rung(client):
+    lesson = next(l for l in client.get("/api/lessons").json() if l["is_sample"])["id"]
+    before = client.get(f"/api/lessons/{lesson}").json()
+    p4 = next(p for s in before["sections"] for p in s["paragraphs"] if p["id"] == "P4")
+    assert p4["masks"], "P4 carries an equation"
+    # A verdict without apply records the mark and leaves the text alone.
+    r = client.post(f"/api/lessons/{lesson}/reviews", json={"paragraph_id": "P4", "rung": 1, "reviewer": "T1", "verdict": "minor", "correction": "wording only"})
+    assert r.status_code == 201 and r.json()["applied"] is False
+    after = client.get(f"/api/lessons/{lesson}").json()
+    p4b = next(p for s in after["sections"] for p in s["paragraphs"] if p["id"] == "P4")
+    assert p4b["r1"] == p4["r1"] and p4b["teacher"]["1"]["verdict"] == "minor" and p4b["teacher"]["1"]["corrected"] is False
+    assert after["stats"]["teacher_reviewed"] == 1 and after["stats"]["teacher_corrected"] == 0
+    # Applying a correction that drops the equation replaces the text and reports the failed check.
+    fixed = "शिक्षक द्वारा सुधारा गया पाठ: chemical formulae (रासायनिक सूत्र) से समीकरण छोटा हो जाता है।"
+    r = client.post(f"/api/lessons/{lesson}/reviews", json={"paragraph_id": "P4", "rung": 1, "reviewer": "T1", "verdict": "wrong", "correction": fixed, "apply": True})
+    body = r.json()
+    assert r.status_code == 201 and body["applied"] is True
+    assert any("token" in f for f in body["paragraph"]["teacher"]["1"]["check_failures"]), body["paragraph"]["teacher"]["1"]
+    after = client.get(f"/api/lessons/{lesson}").json()
+    p4c = next(p for s in after["sections"] for p in s["paragraphs"] if p["id"] == "P4")
+    assert p4c["r1"] == fixed and p4c["teacher"]["1"]["corrected"] is True
+    assert after["stats"]["teacher_corrected"] == 1
+    # "ok" with apply changes nothing.
+    r = client.post(f"/api/lessons/{lesson}/reviews", json={"paragraph_id": "P3", "rung": 2, "verdict": "ok", "correction": "ignored", "apply": True})
+    assert r.json()["applied"] is False
+
+
+def test_teacher_approves_a_proposed_term(client, tmp_path):
+    lesson = next(l for l in client.get("/api/lessons").json() if l["is_sample"])["id"]
+    pack = client.get(f"/api/lessons/{lesson}").json()
+    unofficial = [t for t in pack["glossary"] if not t["official"]]
+    assert unofficial and unofficial[0]["en"] == "subscript"
+    r = client.post("/api/glossary/approve", json={"lang": "hi", "en": "Subscript", "hi": unofficial[0]["hi"], "reviewer": "T1", "lesson_id": lesson})
+    assert r.status_code == 201, r.text
+    assert r.json()["term"] == {"en": "subscript", "hi": unofficial[0]["hi"], "status": "approved"} and r.json()["updated_terms"] >= 2
+    pack = client.get(f"/api/lessons/{lesson}").json()
+    assert all(t["official"] for t in pack["glossary"]) and pack["stats"]["unofficial_terms"] == 0
+    g = client.get("/api/glossary?lang=hi").json()
+    assert any(t["en"] == "subscript" and t["status"] == "approved" for t in g["terms"])
+    approved_file = tmp_path / "glossary" / "hi.approved.csv"
+    assert approved_file.exists() and "subscript" in approved_file.read_text(encoding="utf-8")
+    # Idempotent for the same pair; refused for a curated term with a different Hindi form.
+    assert client.post("/api/glossary/approve", json={"en": "subscript", "hi": unofficial[0]["hi"]}).status_code == 201
+    assert client.post("/api/glossary/approve", json={"en": "limiting reagent", "hi": "गलत रूप"}).status_code == 409
+    assert client.post("/api/glossary/approve", json={"en": "new term", "hi": "latin"}).status_code == 409
 
 
 def test_validation_errors(client):

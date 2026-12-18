@@ -216,10 +216,12 @@ def compute_stats(pack: LessonPack) -> PackStats:
         paragraphs=len(paras),
         checks_ok_first_try=sum(1 for p in paras if p.checks.status == "ok"),
         checks_ok_after_retry=sum(1 for p in paras if p.checks.status == "retried"),
-        needs_review=sum(1 for p in paras if p.checks.status in {"needs_review", "failed"}),
+        needs_review=sum(1 for p in paras if p.checks.status in {"needs_review", "failed"} and "1" not in p.teacher),
         review_flags=sum(len(p.review_flags) for p in paras),
         unofficial_terms=sum(1 for t in pack.glossary if not t.official),
         items=len(pack.items),
+        teacher_reviewed=sum(1 for p in paras if p.teacher),
+        teacher_corrected=sum(1 for p in paras if any(m.corrected for m in p.teacher.values())),
     )
 
 

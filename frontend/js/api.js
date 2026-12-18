@@ -38,6 +38,7 @@ export const api = {
   report: (id) => request(`/api/lessons/${encodeURIComponent(id)}/report`),
   reviews: (id) => request(`/api/lessons/${encodeURIComponent(id)}/reviews`),
   addReview: (id, payload) => request(`/api/lessons/${encodeURIComponent(id)}/reviews`, json('POST', payload)),
+  approveTerm: (payload) => request('/api/glossary/approve', json('POST', payload)),
 
   upload(file, { language = 'hi', title = '' }) {
     const form = new FormData();

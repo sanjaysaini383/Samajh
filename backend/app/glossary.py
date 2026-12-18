@@ -13,7 +13,8 @@ from pathlib import Path
 
 from .config import GLOSSARY_DIR
 
-STATUSES = {"curated", "verified", "unofficial"}
+STATUSES = {"curated", "verified", "unofficial", "approved"}
+COLUMNS = ["en", "hi", "source", "status", "notes"]
 _DEVANAGARI = re.compile(r"[\u0900-\u097F]")
 
 
@@ -27,7 +28,7 @@ class Term:
 
     @property
     def official(self) -> bool:
-        return self.status in {"curated", "verified"}
+        return self.status in {"curated", "verified", "approved"}
 
 
 @dataclass
@@ -52,6 +53,7 @@ def _pattern(en: str) -> re.Pattern[str]:
 class Glossary:
     terms: list[Term] = field(default_factory=list)
     language: str = "hi"
+    path: Path | None = None  # the curated file; teacher approvals go to <stem>.approved.csv beside it
 
     def __post_init__(self) -> None:
         self._by_en: dict[str, Term] = {}
@@ -111,24 +113,64 @@ class Glossary:
     def prompt_lines(terms: list[Term]) -> str:
         return "\n".join(f"- {t.en} = {t.hi}" for t in terms)
 
+    @property
+    def approved_path(self) -> Path | None:
+        return self.path.with_name(f"{self.path.stem}.approved.csv") if self.path else None
+
+    def approve(self, en: str, hi: str, source: str = "", notes: str = "") -> Term:
+        """A teacher accepts a pair the model proposed. The row is appended to the approved file (a
+        staging area for the curated file) and the pair counts as official from now on in this
+        process. A term already curated with a different Hindi form is refused: edit the file."""
+        en_n = normalise(en)
+        hi = hi.strip()
+        if not en_n or not hi:
+            raise ValueError("Both the English term and its Hindi form are needed")
+        if self.language == "hi" and not _DEVANAGARI.search(hi):
+            raise ValueError(f"The Hindi form for {en_n!r} must be in Devanagari")
+        existing = self._by_en.get(en_n)
+        if existing and existing.official:
+            if existing.hi == hi:
+                return existing
+            raise ValueError(f"{en_n!r} is already in the glossary as {existing.hi!r} ({existing.status}); edit the file to change it")
+        term = Term(en=en_n, hi=hi, source=source, status="approved", notes=notes)
+        if self.approved_path:
+            new_file = not self.approved_path.exists()
+            with open(self.approved_path, "a", encoding="utf-8", newline="") as fh:
+                writer = csv.DictWriter(fh, fieldnames=COLUMNS)
+                if new_file:
+                    writer.writeheader()
+                writer.writerow({"en": term.en, "hi": term.hi, "source": term.source, "status": term.status, "notes": term.notes})
+        self.terms = [t for t in self.terms if normalise(t.en) != en_n] + [term]
+        self.__post_init__()
+        return term
+
     @classmethod
     def load(cls, path: Path | None = None, language: str = "hi") -> "Glossary":
         path = path or (GLOSSARY_DIR / f"{language}.csv")
         terms: list[Term] = []
         seen: set[str] = set()
-        with open(path, encoding="utf-8", newline="") as fh:
-            for row in csv.DictReader(fh):
-                en = normalise(row.get("en", ""))
-                hi = (row.get("hi") or "").strip()
-                status = (row.get("status") or "curated").strip()
-                if not en or not hi:
-                    raise ValueError(f"{path.name}: row with empty en/hi: {row}")
-                if en in seen:
-                    raise ValueError(f"{path.name}: duplicate term {en!r}")
-                if status not in STATUSES:
-                    raise ValueError(f"{path.name}: bad status {status!r} for {en!r}")
-                if language == "hi" and not _DEVANAGARI.search(hi):
-                    raise ValueError(f"{path.name}: Hindi column for {en!r} is not Devanagari: {hi!r}")
-                seen.add(en)
-                terms.append(Term(en=en, hi=hi, source=(row.get("source") or "").strip(), status=status, notes=(row.get("notes") or "").strip()))
-        return cls(terms=terms, language=language)
+
+        def read(file: Path, default_status: str, strict: bool) -> None:
+            with open(file, encoding="utf-8", newline="") as fh:
+                for row in csv.DictReader(fh):
+                    en = normalise(row.get("en", ""))
+                    hi = (row.get("hi") or "").strip()
+                    status = (row.get("status") or default_status).strip()
+                    if not en or not hi:
+                        raise ValueError(f"{file.name}: row with empty en/hi: {row}")
+                    if en in seen:
+                        if strict:
+                            raise ValueError(f"{file.name}: duplicate term {en!r}")
+                        continue  # the curated file wins over an approved row
+                    if status not in STATUSES:
+                        raise ValueError(f"{file.name}: bad status {status!r} for {en!r}")
+                    if language == "hi" and not _DEVANAGARI.search(hi):
+                        raise ValueError(f"{file.name}: Hindi column for {en!r} is not Devanagari: {hi!r}")
+                    seen.add(en)
+                    terms.append(Term(en=en, hi=hi, source=(row.get("source") or "").strip(), status=status, notes=(row.get("notes") or "").strip()))
+
+        read(path, "curated", strict=True)
+        approved = path.with_name(f"{path.stem}.approved.csv")
+        if approved.exists():
+            read(approved, "approved", strict=False)
+        return cls(terms=terms, language=language, path=path)

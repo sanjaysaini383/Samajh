@@ -62,3 +62,18 @@ def test_loader_rejects_duplicates(tmp_path):
     bad.write_text("en,hi,source,status,notes\nmole,मोल,,curated,\nMole,मोल,,curated,\n", encoding="utf-8")
     with pytest.raises(ValueError, match="duplicate"):
         Glossary.load(bad)
+
+
+def test_approved_file_is_loaded_and_appended(tmp_path):
+    src = GLOSSARY_DIR / "hi.csv"
+    path = tmp_path / "hi.csv"
+    path.write_text(src.read_text(encoding="utf-8"), encoding="utf-8")
+    g = Glossary.load(path=path)
+    n = len(g)
+    term = g.approve("Lattice enthalpy", "जालक एन्थैल्पी", source="test")
+    assert term.official and term.status == "approved" and len(g) == n + 1
+    assert g.get("lattice enthalpy") is term
+    again = Glossary.load(path=path)
+    assert again.get("lattice enthalpy").hi == "जालक एन्थैल्पी" and len(again) == n + 1
+    with pytest.raises(ValueError):
+        g.approve("limiting reagent", "दूसरा रूप")

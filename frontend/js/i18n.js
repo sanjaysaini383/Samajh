@@ -201,6 +201,16 @@ export const STRINGS = {
     events: 'events',
     reading: 'reading time',
     download_csv: 'Download events CSV',
+
+    apply_correction: 'Replace the chapter text with this correction',
+    applied: 'Applied: the chapter now shows your text.',
+    correction_checks: 'Checks on your text (for information; your text stands):',
+    teacher_ok: 'Teacher-approved',
+    teacher_corrected: 'Teacher-corrected',
+    teacher_verdict: 'Teacher',
+    approve_term: 'Approve',
+    approved: 'Approved. The pair is now official for this server and is written to the approved file.',
+    approve_term_help: 'A teacher accepts a model-proposed pair. It becomes official here and is staged for the curated file.',
   },
   hi: {
     app_name: 'समझ',
@@ -401,6 +411,16 @@ export const STRINGS = {
     events: 'घटनाएँ',
     reading: 'पढ़ने का समय',
     download_csv: 'Events CSV डाउनलोड करें',
+
+    apply_correction: 'अध्याय का पाठ इस सुधार से बदलें',
+    applied: 'लागू हुआ: अध्याय में अब आपका पाठ दिखेगा।',
+    correction_checks: 'आपके पाठ पर जाँच (सूचना के लिए; आपका पाठ ही रहेगा):',
+    teacher_ok: 'शिक्षक-स्वीकृत',
+    teacher_corrected: 'शिक्षक-सुधारित',
+    teacher_verdict: 'शिक्षक',
+    approve_term: 'स्वीकारें',
+    approved: 'स्वीकृत। यह जोड़ी अब इस सर्वर पर आधिकारिक है और approved फ़ाइल में लिखी गई।',
+    approve_term_help: 'शिक्षक मॉडल की सुझाई जोड़ी स्वीकारता है। यह यहाँ आधिकारिक बनती है और curated फ़ाइल के लिए तैयार रहती है।',
   },
 };
 

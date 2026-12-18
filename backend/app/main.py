@@ -17,11 +17,13 @@ from fastapi.responses import JSONResponse, Response, StreamingResponse
 from fastapi.staticfiles import StaticFiles
 
 from .config import FRONTEND_DIR, LANGUAGES, SAMPLE_DIR, Settings, get_settings
-from .glossary import Glossary
+from .glossary import Glossary, normalise
 from .llm import LLMError, LLMRefusal, UsageCounter, make_provider
 from .pipeline.extract import clean_text, extract_text, guess_title
-from .pipeline.runner import run_pipeline
-from .schemas import AskRequest, CreateLessonRequest, LessonPack, ReviewRequest, SubmitEventsRequest
+from .pipeline.checks import check_paragraph
+from .pipeline.mask import apply_spans
+from .pipeline.runner import compute_stats, masked_source, run_pipeline, spans_of
+from .schemas import ApproveTermRequest, AskRequest, CreateLessonRequest, LessonPack, ReviewRequest, SubmitEventsRequest, TeacherMark
 from .storage import Store, load_lesson_json, new_lesson_id, now_iso
 from .tutor import answer_stream
 
@@ -65,6 +67,8 @@ async def seed_sample_packs(store: Store) -> None:
             continue
         pack.is_sample = True
         existing = await store.get_lesson(pack.id)
+        if existing is not None and any(p.teacher for p in existing.paragraphs()):
+            continue  # a teacher has reviewed or corrected it; keep their work across restarts
         if existing is None or existing.provider == "reference":
             await store.save_lesson(pack)
             log.info("seeded sample lesson pack %s (%s)", pack.id, pack.title)
@@ -83,7 +87,7 @@ def create_app(settings: Settings | None = None, store: Store | None = None) -> 
         app.state.store = store
         app.state.provider = make_provider(settings)
         app.state.review_provider = app.state.provider if settings.provider == "mock" else make_provider(settings, model=settings.review_model)
-        app.state.glossaries = {code: Glossary.load(language=code) for code in LANGUAGES}
+        app.state.glossaries = {code: Glossary.load(path=settings.glossary_dir / f"{code}.csv", language=code) for code in LANGUAGES}
         app.state.tasks = set()
         if settings.provider == "mock":
             log.warning("LLM_PROVIDER=mock: the pipeline runs with placeholder content. Set ANTHROPIC_API_KEY (or `ant auth login` + LLM_PROVIDER=anthropic) for real output.")
@@ -152,6 +156,31 @@ def create_app(settings: Settings | None = None, store: Store | None = None) -> 
             raise HTTPException(404, f"No glossary for '{lang}'")
         g = app.state.glossaries[lang]
         return {"language": lang, "terms": [{"en": t.en, "hi": t.hi, "status": t.status, "source": t.source} for t in g.terms]}
+
+    @app.post("/api/glossary/approve", status_code=201)
+    async def approve_term(req: ApproveTermRequest):
+        """A teacher accepts a model-proposed pair. It goes to <lang>.approved.csv (a staging file for
+        the curated glossary) and matching terms in the given lesson become official."""
+        g = app.state.glossaries.get(req.lang)
+        if g is None:
+            raise HTTPException(404, f"No glossary for '{req.lang}'")
+        who = req.reviewer.strip()[:32] or "teacher"
+        try:
+            term = g.approve(req.en, req.hi, source=f"approved by {who}" + (f" from lesson {req.lesson_id}" if req.lesson_id else ""))
+        except ValueError as exc:
+            raise HTTPException(409, str(exc)) from exc
+        updated = 0
+        if req.lesson_id:
+            pack = await store.get_lesson(req.lesson_id)
+            if pack is not None:
+                for t in [t for p in pack.paragraphs() for t in p.terms] + list(pack.glossary):
+                    if not t.official and normalise(t.en) == term.en and t.hi == term.hi:
+                        t.official = True
+                        updated += 1
+                if updated:
+                    pack.stats = compute_stats(pack)
+                    await store.save_lesson(pack)
+        return {"term": {"en": term.en, "hi": term.hi, "status": term.status}, "glossary_terms": len(g), "updated_terms": updated}
 
     # --------------------------------------------------------------- lessons
     @app.post("/api/lessons", status_code=202)
@@ -277,7 +306,27 @@ def create_app(settings: Settings | None = None, store: Store | None = None) -> 
         if req.rung not in (1, 2):
             raise HTTPException(400, "Only rungs 1 and 2 are generated text")
         review_id = await store.add_review(lesson_id, req)
-        return {"id": review_id, "counts": await store.review_counts(lesson_id)}
+        p = pack.paragraph(req.paragraph_id)
+        mark = TeacherMark(verdict=req.verdict, reviewer=req.reviewer.strip()[:32], at=now_iso())
+        if req.apply and req.verdict != "ok" and req.correction.strip():
+            # The teacher's text replaces the rung. The checks still run on it, for information:
+            # a teacher may drop an equation on purpose, but should see that it happened.
+            text = req.correction.strip()
+            spans = spans_of(p)
+            masked = apply_spans(text, spans)
+            r1m = masked if req.rung == 1 else apply_spans(p.r1, spans)
+            r2m = masked if req.rung == 2 else apply_spans(p.r2, spans)
+            failures = check_paragraph(p.source, masked_source(p), spans, r1m, r2m, app.state.glossaries[pack.language])
+            mark.corrected = True
+            mark.check_failures = [f for f in failures if f.startswith(f"r{req.rung}:")]
+            if req.rung == 1:
+                p.r1 = text
+            else:
+                p.r2 = text
+        p.teacher[str(req.rung)] = mark
+        pack.stats = compute_stats(pack)
+        await store.save_lesson(pack)
+        return {"id": review_id, "counts": await store.review_counts(lesson_id), "applied": mark.corrected, "paragraph": p, "stats": pack.stats}
 
     @app.get("/api/lessons/{lesson_id}/reviews")
     async def list_reviews(lesson_id: str):
