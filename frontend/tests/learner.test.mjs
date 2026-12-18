@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { usableItems, placementRung, pickPlacementItems, nextRung, diagnose, afterEnglish, afterHindi, afterSibling, afterReask, optionOrder, orderItems, progressRows, clampRung } from '../js/learner.js';
+import { isDue, countDue, RETEST_AFTER_MS, usableItems, placementRung, pickPlacementItems, nextRung, diagnose, afterEnglish, afterHindi, afterSibling, afterReask, optionOrder, orderItems, progressRows, clampRung } from '../js/learner.js';
 
 test('placement: 0-2 correct of 5 start at rung 1, 3 at rung 2, 4-5 at rung 3', () => {
   assert.deepEqual([0, 1, 2, 3, 4, 5].map((c) => placementRung(c, 5)), [1, 1, 1, 2, 3, 3]);
@@ -83,4 +83,17 @@ test('"I don\'t know" goes to the Hindi twin; unknown in Hindi too is recorded a
   assert.deepEqual(afterEnglish('unknown', 2), { next: 'hindi', rung_after: 2 });
   assert.deepEqual(afterHindi('unknown', 2), { next: 'remediate', diagnosis: 'unknown', rung_after: 1 });
   assert.deepEqual(afterHindi(false, 2), { next: 'remediate', diagnosis: 'concept', rung_after: 1 });
+});
+
+test('a cleared concept is due again after about a day; open first, then due, then the rest', () => {
+  const now = Date.parse('2026-12-20T10:00:00Z');
+  const fresh = { status: 'ok', cleared_at: new Date(now - 60 * 60 * 1000).toISOString() };
+  const old = { status: 'ok', cleared_at: new Date(now - RETEST_AFTER_MS - 1000).toISOString() };
+  assert.equal(isDue(fresh, now), false);
+  assert.equal(isDue(old, now), true);
+  assert.equal(isDue({ status: 'ok' }, now), true, 'cleared before retests existed');
+  assert.equal(isDue({ status: 'open' }, now), false);
+  const items = [{ id: 'I1', concept: 'a' }, { id: 'I2', concept: 'b' }, { id: 'I3', concept: 'c' }];
+  assert.deepEqual(orderItems(items, { a: fresh, b: old }, now).map((i) => i.id), ['I3', 'I2', 'I1']);
+  assert.equal(countDue(items, { a: fresh, b: old }, now), 2);
 });

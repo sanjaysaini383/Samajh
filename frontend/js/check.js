@@ -8,7 +8,7 @@
 import { t } from './i18n.js';
 import { el, session, paragraphById } from './session.js';
 import { logEvent } from './events.js';
-import { afterEnglish, afterHindi, afterSibling, afterReask, optionOrder, orderItems } from './learner.js';
+import { afterEnglish, afterHindi, afterSibling, afterReask, optionOrder, orderItems, countDue, isDue } from './learner.js';
 import { renderParagraph } from './reader.js';
 
 /* Renders one multiple-choice item. onAnswer({correct, unknown, ms, picked}) fires once, after submit
@@ -75,20 +75,25 @@ function rungNote(pid, before, after) {
   return el('p', { class: 'small rung-note' }, t('rung_moved', { pid, before, after }));
 }
 
-export function renderCheck(root, pack, ctx) {
+export function renderCheck(root, pack, ctx, { all = false } = {}) {
   root.replaceChildren();
-  const items = orderItems(pack.items || [], session.state.concepts);
+  const ordered = orderItems(pack.items || [], session.state.concepts);
+  const dueCount = countDue(pack.items || [], session.state.concepts);
+  const items = all || dueCount === 0 ? ordered : ordered.slice(0, dueCount);
   if (!items.length) { root.append(el('div', { class: 'card' }, el('p', { class: 'muted' }, t('no_items')))); return; }
-  const totals = { asked: 0, climbed: 0, language: 0, concept: 0, unknown: 0 };
+  const totals = { asked: 0, climbed: 0, language: 0, concept: 0, unknown: 0, retests: 0 };
   let i = 0;
 
   const log = (fields) => logEvent(pack.id, session.participant, fields);
 
   const header = (item, step) => {
     const pid = item.paragraph_ids[0];
+    const retest = isDue(session.state.concepts[item.concept]);
+    if (retest) totals.retests += 1;
     return el('div', { class: 'check-head' },
       el('span', { class: 'badge' }, t('question_n', { i: i + 1, n: items.length })),
       el('span', { class: 'badge badge-info' }, item.concept),
+      retest ? el('span', { class: 'badge badge-ok', title: t('retest_help') }, t('retest')) : null,
       el('span', { class: 'badge' }, `${pid} · ${t('rung_short')} ${session.rungOf(pid)}`),
       step ? el('span', { class: 'badge badge-warn' }, step) : null);
   };
@@ -103,12 +108,14 @@ export function renderCheck(root, pack, ctx) {
         el('div', { class: 'stat' }, el('div', { class: 'v' }, String(totals.climbed)), el('div', { class: 'k' }, t('climbed'))),
         el('div', { class: 'stat' }, el('div', { class: 'v' }, String(totals.language)), el('div', { class: 'k' }, t('diag_language_short'))),
         el('div', { class: 'stat' }, el('div', { class: 'v' }, String(totals.concept)), el('div', { class: 'k' }, t('diag_concept_short'))),
-        el('div', { class: 'stat' }, el('div', { class: 'v' }, String(totals.unknown)), el('div', { class: 'k' }, t('diag_unknown_short')))),
+        el('div', { class: 'stat' }, el('div', { class: 'v' }, String(totals.unknown)), el('div', { class: 'k' }, t('diag_unknown_short'))),
+        el('div', { class: 'stat' }, el('div', { class: 'v' }, String(totals.retests)), el('div', { class: 'k' }, t('retests')))),
       el('p', { class: 'muted' }, t('check_done_note')),
+      el('p', { class: 'small muted' }, t('retest_note')),
       el('div', { class: 'row' },
         el('button', { class: 'btn btn-primary', type: 'button', onclick: () => ctx.go('progress') }, t('tab_progress')),
         el('button', { class: 'btn', type: 'button', onclick: () => ctx.go('read') }, t('tab_read')),
-        el('button', { class: 'btn btn-ghost', type: 'button', onclick: () => { i = 0; draw(); } }, t('again')))));
+        el('button', { class: 'btn btn-ghost', type: 'button', onclick: () => renderCheck(root, pack, ctx, { all: true }) }, t('again_all')))));
   };
 
   const draw = () => {

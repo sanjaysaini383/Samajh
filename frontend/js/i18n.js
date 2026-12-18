@@ -160,6 +160,11 @@ export const STRINGS = {
     diag_unknown: 'Not sure in either language',
     diag_unknown_note: 'You chose "I don\'t know" in Hindi too. That is not counted as a concept gap; it just means this idea needs a first reading. Here is rung 1 of this paragraph and of the one it builds on.',
     diag_unknown_short: 'not sure',
+    retest: 'Retest',
+    retest_help: 'You cleared this concept earlier; it comes back after about a day to see whether it stayed.',
+    retests: 'retests',
+    retest_note: 'A concept you clear comes back after about a day. Clearing it again is the evidence that it stayed.',
+    again_all: 'Ask every concept again',
     tap_blockers: 'Tap the English words that blocked you.',
 
     placement_title: 'Where do you start?',
@@ -380,6 +385,11 @@ export const STRINGS = {
     diag_unknown: 'दोनों भाषाओं में पक्का नहीं',
     diag_unknown_note: 'आपने हिन्दी में भी "पता नहीं" चुना। यह अवधारणा की कमी नहीं गिनी जाती; बस इस विचार को पहली बार पढ़ना है। यह रहा इस अनुच्छेद और जिस पर यह टिका है, दोनों का पायदान 1।',
     diag_unknown_short: 'पक्का नहीं',
+    retest: 'दोबारा जाँच',
+    retest_help: 'यह अवधारणा आपने पहले साफ़ की थी; लगभग एक दिन बाद यह लौटती है, यह देखने कि टिकी या नहीं।',
+    retests: 'दोबारा जाँचें',
+    retest_note: 'जो अवधारणा आप साफ़ करते हैं, वह लगभग एक दिन बाद लौटती है। दोबारा साफ़ करना ही सबूत है कि वह टिकी।',
+    again_all: 'हर अवधारणा फिर से पूछें',
     tap_blockers: 'जिन अंग्रेज़ी शब्दों ने रोका, उन्हें छुएँ।',
 
     placement_title: 'आप कहाँ से शुरू करें?',

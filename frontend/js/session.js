@@ -70,7 +70,9 @@ export class Session {
     c.asked += 1;
     if (correct) c.correct += 1;
     if (diagnosis) c.last_diagnosis = diagnosis;
+    if (correct && c.status === 'ok' && c.cleared_at) c.retests = (c.retests || 0) + 1;
     c.status = correct ? 'ok' : 'open';
+    if (correct) c.cleared_at = new Date().toISOString();
     this.state.concepts[concept] = c;
     await this.save();
   }

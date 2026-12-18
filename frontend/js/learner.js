@@ -104,12 +104,33 @@ export function optionOrder(itemId, count = 4) {
   return order;
 }
 
-/* Items whose concept is still open come first, in chapter order; solved ones after. */
-export function orderItems(items, concepts = {}) {
+export const RETEST_AFTER_MS = 20 * 60 * 60 * 1000; // a cleared concept comes back after about a day
+
+/* A cleared concept is due for a retest once enough time has passed since it was cleared. */
+export function isDue(record, now = Date.now()) {
+  if (!record || record.status !== 'ok') return false;
+  if (!record.cleared_at) return true; // cleared before retests existed
+  return now - Date.parse(record.cleared_at) >= RETEST_AFTER_MS;
+}
+
+/* Open concepts first, then cleared ones that are due for a retest, then the rest, each in chapter
+   order. The caller can stop after the open and due ones. */
+export function orderItems(items, concepts = {}, now = Date.now()) {
   const open = [];
-  const done = [];
-  for (const it of usableItems(items)) ((concepts[it.concept] || {}).status === 'ok' ? done : open).push(it);
-  return [...open, ...done];
+  const due = [];
+  const rest = [];
+  for (const it of usableItems(items)) {
+    const record = concepts[it.concept];
+    if (!record || record.status !== 'ok') open.push(it);
+    else if (isDue(record, now)) due.push(it);
+    else rest.push(it);
+  }
+  return [...open, ...due, ...rest];
+}
+
+/* How many items at the front of orderItems() are open or due. */
+export function countDue(items, concepts = {}, now = Date.now()) {
+  return usableItems(items).filter((it) => { const r = concepts[it.concept]; return !r || r.status !== 'ok' || isDue(r, now); }).length;
 }
 
 /* Summary for the progress map: per paragraph, the rung and the concept diagnoses that touched it. */
