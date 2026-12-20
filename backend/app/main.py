@@ -93,7 +93,7 @@ def create_app(settings: Settings | None = None, store: Store | None = None) -> 
         if settings.provider == "mock":
             log.warning("LLM_PROVIDER=mock: the pipeline runs with placeholder content. Put GEMINI_API_KEY (Google AI Studio) or ANTHROPIC_API_KEY in backend/.env for real output.")
         else:
-            log.info("LLM provider: %s, model=%s, review_model=%s, effort=%s", settings.provider, settings.model, settings.review_model, settings.effort)
+            log.info("LLM provider: %s, model=%s, review_model=%s, effort=%s, max_concurrency=%d", settings.provider, settings.model, settings.review_model, settings.effort, settings.max_concurrency)
         yield
         for task in list(app.state.tasks):
             task.cancel()
@@ -242,10 +242,10 @@ def create_app(settings: Settings | None = None, store: Store | None = None) -> 
 
     @app.delete("/api/lessons/{lesson_id}")
     async def delete_lesson(lesson_id: str):
-        pack = await store.get_lesson(lesson_id)
-        if pack is None:
+        is_sample = await store.is_sample(lesson_id)  # works for a row saved by an older version too
+        if is_sample is None:
             raise HTTPException(404, "Lesson not found")
-        if pack.is_sample:
+        if is_sample:
             raise HTTPException(400, "Sample lessons cannot be deleted")
         await store.delete_lesson(lesson_id)
         return {"deleted": lesson_id}

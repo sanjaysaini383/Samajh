@@ -272,3 +272,26 @@ def test_pipeline_usage_is_added_to_the_day(tmp_path):
         spent = c.get("/api/config").json()["spent_today"]
         assert spent["calls"] == pack["usage"]["calls"] > 0, "the mock is free but its calls are counted"
         assert spent["inr"] == 0.0
+
+
+def test_lesson_saved_by_an_older_version_is_hidden_not_fatal(tmp_path, caplog):
+    import sqlite3
+
+    settings = _settings(tmp_path)
+    with TestClient(create_app(settings=settings)):
+        pass  # first start: creates the schema and seeds the sample pack
+    old_doc = '{"id": "%s", "title": "Old", "glossary": [{"term_en": "atom"}]}'  # the Round 1 shape
+    with sqlite3.connect(tmp_path / "t.db") as db:
+        db.execute(
+            "INSERT INTO lessons (id, title, language, status, is_sample, created_at, doc) VALUES (?,?,?,?,?,?,?)",
+            ("old-lesson", "Old", "hi", "ready", 0, "2026-12-11T00:00:00+00:00", old_doc % "old-lesson"),
+        )
+        db.execute("UPDATE lessons SET doc = ? WHERE id = 'sample-chem-hi'", (old_doc % "sample-chem-hi",))
+    with TestClient(create_app(settings=settings)) as c:  # second start on the same database
+        ids = [l["id"] for l in c.get("/api/lessons").json()]
+        assert "sample-chem-hi" in ids, "the sample is re-seeded from its file"
+        assert "old-lesson" not in ids, "an unreadable lesson is hidden from the list"
+        assert c.get("/api/lessons/sample-chem-hi").status_code == 200
+        assert c.get("/api/lessons/old-lesson").status_code == 404
+        assert c.delete("/api/lessons/old-lesson").status_code in (200, 204), "and can still be deleted"
+        assert "old-lesson" in caplog.text and "older version" in caplog.text

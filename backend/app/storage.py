@@ -7,6 +7,7 @@ exist anywhere in this schema; `participant` is an anonymous code.
 from __future__ import annotations
 
 import asyncio
+import logging
 import csv
 import io
 import json
@@ -16,8 +17,25 @@ from datetime import datetime, timezone
 from pathlib import Path
 
 import aiosqlite
+from pydantic import ValidationError
 
 from .schemas import LessonPack, LessonSummary, ReviewRequest, SubmitEventsRequest
+
+log = logging.getLogger(__name__)
+
+
+def parse_lesson(lesson_id: str, doc: str) -> LessonPack | None:
+    """Parse a stored lesson. A row written by an older version of the app that no longer
+    matches the schema is skipped with a warning instead of taking the whole server down."""
+    try:
+        return LessonPack.model_validate_json(doc)
+    except ValidationError as exc:
+        log.warning(
+            "lesson %s in the database was written by an older version and does not match the current schema "
+            "(%d field errors); it is hidden. DELETE /api/lessons/%s removes it.",
+            lesson_id, exc.error_count(), lesson_id,
+        )
+        return None
 
 _SCHEMA = """
 CREATE TABLE IF NOT EXISTS lessons (
@@ -138,15 +156,17 @@ class Store:
         async with aiosqlite.connect(self.path) as db:
             async with db.execute("SELECT doc FROM lessons WHERE id = ?", (lesson_id,)) as cur:
                 row = await cur.fetchone()
-        return LessonPack.model_validate_json(row[0]) if row else None
+        return parse_lesson(lesson_id, row[0]) if row else None
 
     async def list_lessons(self) -> list[LessonSummary]:
         async with aiosqlite.connect(self.path) as db:
-            async with db.execute("SELECT doc FROM lessons ORDER BY is_sample ASC, created_at DESC") as cur:
+            async with db.execute("SELECT id, doc FROM lessons ORDER BY is_sample ASC, created_at DESC") as cur:
                 rows = await cur.fetchall()
         out = []
-        for (doc,) in rows:
-            pack = LessonPack.model_validate_json(doc)
+        for lesson_id, doc in rows:
+            pack = parse_lesson(lesson_id, doc)
+            if pack is None:
+                continue
             out.append(
                 LessonSummary(
                     id=pack.id,
@@ -163,6 +183,13 @@ class Store:
                 )
             )
         return out
+
+    async def is_sample(self, lesson_id: str) -> bool | None:
+        """The stored sample flag, readable even for a row the current schema cannot parse; None if absent."""
+        async with aiosqlite.connect(self.path) as db:
+            async with db.execute("SELECT is_sample FROM lessons WHERE id = ?", (lesson_id,)) as cur:
+                row = await cur.fetchone()
+        return bool(row[0]) if row else None
 
     async def delete_lesson(self, lesson_id: str) -> bool:
         async with self._lock:
