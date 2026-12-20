@@ -39,8 +39,9 @@ try {
   };
   const send = (method, params = {}) => new Promise((res, rej) => { const id = ++seq; pending.set(id, { res, rej }); ws.send(JSON.stringify({ id, method, params })); });
   await send('Runtime.enable'); await send('Page.enable'); await send('Log.enable');
-  await send('Emulation.setDeviceMetricsOverride', { width: +w, height: +h, deviceScaleFactor: 2, mobile: true });
-  await send('Emulation.setTouchEmulationEnabled', { enabled: true });
+  const mobile = +w < 900; // a wide capture is a laptop, not a tablet in landscape
+  await send('Emulation.setDeviceMetricsOverride', { width: +w, height: +h, deviceScaleFactor: mobile ? 2 : 1, mobile });
+  await send('Emulation.setTouchEmulationEnabled', { enabled: mobile });
   await send('Page.navigate', { url });
   await sleep(+wait);
   if (process.env.SHOT_SCRIPT) { await send('Runtime.evaluate', { expression: process.env.SHOT_SCRIPT, awaitPromise: true }); await sleep(1500); }

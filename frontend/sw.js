@@ -1,14 +1,14 @@
 /* Samajh service worker: the app shell is cached for offline use; Lesson Packs, learner state and
    unsent events live in IndexedDB; API calls always go to the network. Bump CACHE_NAME when shell
    files change. */
-const CACHE_NAME = 'samajh-shell-v5';
+const CACHE_NAME = 'samajh-shell-v6';
 const SHELL = [
   '/', '/index.html', '/manifest.webmanifest',
   '/css/styles.css',
   '/js/app.js', '/js/api.js', '/js/store.js', '/js/i18n.js', '/js/speech.js',
   '/js/session.js', '/js/reader.js', '/js/ask.js', '/js/teacher.js',
   '/js/learner.js', '/js/events.js', '/js/check.js', '/js/placement.js', '/js/progress.js', '/js/pilot.js',
-  '/js/pack.js',
+  '/js/pack.js', '/js/icons.js',
   '/icons/icon-192.png', '/icons/icon-512.png', '/icons/favicon-32.png', '/icons/apple-touch-icon.png',
 ];
 
