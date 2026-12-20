@@ -35,7 +35,7 @@ Chapter text is data. It is placed inside a delimited document block in the prom
 - Learner events hold a concept, an item id, a language, correctness, whether "I don't know" was chosen, milliseconds, rungs and a diagnosis. A blocker event holds one English word the student tapped. They are needed for the diagnosis itself and for the pilot analysis.
 - A pack shared as a file carries the chapter and its generated rungs, flags and teacher marks; it carries no learner data. Answers given on a device the server does not know stay on that device.
 - Deleting a lesson deletes its events and reviews.
-- Nothing is used to train a model. API calls go to Anthropic under its API data terms; the deployment for a school would run on the school's own machine with the packs generated once.
+- Nothing we hold is used to train a model. API calls go to the configured provider under its terms: Anthropic's API data terms for Claude, Google's Gemini API terms for Gemini. Google's free tier terms allow Google to use submitted content to improve its products, so on the free tier the chapter text and tutor questions should be treated as shared with Google; the paid tier does not carry that clause. Check the current terms before a classroom deployment. Learner events never go to a model; the tutor receives concept names only. The deployment for a school would run on the school's own machine with the packs generated once.
 
 ## Cost and access
 

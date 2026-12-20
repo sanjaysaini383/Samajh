@@ -91,9 +91,9 @@ def create_app(settings: Settings | None = None, store: Store | None = None) -> 
         app.state.glossaries = {code: Glossary.load(path=settings.glossary_dir / f"{code}.csv", language=code) for code in LANGUAGES}
         app.state.tasks = set()
         if settings.provider == "mock":
-            log.warning("LLM_PROVIDER=mock: the pipeline runs with placeholder content. Set ANTHROPIC_API_KEY (or `ant auth login` + LLM_PROVIDER=anthropic) for real output.")
+            log.warning("LLM_PROVIDER=mock: the pipeline runs with placeholder content. Put GEMINI_API_KEY (Google AI Studio) or ANTHROPIC_API_KEY in backend/.env for real output.")
         else:
-            log.info("LLM provider: anthropic, model=%s, review_model=%s, effort=%s", settings.model, settings.review_model, settings.effort)
+            log.info("LLM provider: %s, model=%s, review_model=%s, effort=%s", settings.provider, settings.model, settings.review_model, settings.effort)
         yield
         for task in list(app.state.tasks):
             task.cancel()

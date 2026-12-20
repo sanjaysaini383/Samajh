@@ -10,6 +10,10 @@ def make_provider(settings: Settings, *, model: str | None = None) -> LLMProvide
         from .mock_provider import MockProvider
 
         return MockProvider(model=model or "mock-model")
+    if settings.provider == "gemini":
+        from .gemini_provider import GeminiProvider
+
+        return GeminiProvider(model=model or settings.model)
     from .anthropic_provider import AnthropicProvider
 
     return AnthropicProvider(model=model or settings.model)

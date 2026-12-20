@@ -41,7 +41,37 @@ MODEL_PRICES_USD_PER_MTOK: dict[str, tuple[float, float]] = {
     "claude-opus-5-5": (4.00, 20.00),
     "claude-sonnet-5-5": (2.00, 10.00),
     "claude-haiku-5-5": (0.10, 0.50),
+    # Gemini, from the pricing page read on 20 Dec 2026; 3.8 and 3.6 Flash use the price that
+    # applies from 1 Jan 2027. Thinking tokens are billed as output. The free tier is INR 0.
+    "gemini-4-carbon": (4.00, 20.00),
+    "gemini-4-neon": (3.00, 15.00),
+    "gemini-helium": (1.50, 7.50),
+    "gemini-4-hydrogen": (1.50, 7.50),
+    "gemini-3.8-flash": (1.50, 7.50),
+    "gemini-3.6-flash": (1.50, 7.50),
+    "gemini-3.5-flash-lite": (0.30, 2.50),
+    "gemini-3.1-flash-lite": (0.25, 1.50),
+    "gemini-3-flash-preview": (0.50, 3.00),
+    "gemini-2.5-flash-lite": (0.10, 0.40),
 }
+
+PROVIDERS = {"anthropic", "gemini", "mock"}
+# (main model, review model) when SAMAJH_MODEL / SAMAJH_REVIEW_MODEL are not set.
+DEFAULT_MODELS = {
+    "anthropic": ("claude-opus-5-5", "claude-haiku-5-5"),
+    "gemini": ("gemini-helium", "gemini-3.5-flash-lite"),
+    "mock": ("claude-opus-5-5", "claude-haiku-5-5"),
+}
+MODEL_PREFIX = {"anthropic": "claude", "gemini": "gemini"}
+
+
+def _model_for(provider: str, value: str | None, default: str) -> str:
+    """A model name left over from another provider's setup is not sent to this one."""
+    value = (value or "").strip()
+    prefix = MODEL_PREFIX.get(provider)
+    if not value or (prefix and not value.startswith(prefix)):
+        return default
+    return value
 
 
 def _env_bool(name: str, default: bool) -> bool:
@@ -68,15 +98,18 @@ class Settings:
 
     @property
     def has_credentials(self) -> bool:
-        return bool(os.environ.get("ANTHROPIC_API_KEY") or os.environ.get("ANTHROPIC_AUTH_TOKEN"))
+        return bool(os.environ.get("ANTHROPIC_API_KEY") or os.environ.get("ANTHROPIC_AUTH_TOKEN") or os.environ.get("GEMINI_API_KEY") or os.environ.get("GOOGLE_API_KEY"))
 
 
 def get_settings() -> Settings:
-    has_key = bool(os.environ.get("ANTHROPIC_API_KEY") or os.environ.get("ANTHROPIC_AUTH_TOKEN"))
-    provider = (os.environ.get("LLM_PROVIDER") or ("anthropic" if has_key else "mock")).strip().lower()
-    if provider not in {"anthropic", "mock"}:
-        raise ValueError(f"LLM_PROVIDER must be 'anthropic' or 'mock', got {provider!r}")
-    model = os.environ.get("SAMAJH_MODEL") or "claude-opus-5-5"
+    has_anthropic = bool(os.environ.get("ANTHROPIC_API_KEY") or os.environ.get("ANTHROPIC_AUTH_TOKEN"))
+    has_gemini = bool(os.environ.get("GEMINI_API_KEY") or os.environ.get("GOOGLE_API_KEY"))
+    default_provider = "anthropic" if has_anthropic else "gemini" if has_gemini else "mock"
+    provider = (os.environ.get("LLM_PROVIDER") or default_provider).strip().lower()
+    if provider not in PROVIDERS:
+        raise ValueError(f"LLM_PROVIDER must be one of {sorted(PROVIDERS)}, got {provider!r}")
+    main_default, review_default = DEFAULT_MODELS[provider]
+    model = _model_for(provider, os.environ.get("SAMAJH_MODEL"), main_default)
     db_path = Path(os.environ.get("SAMAJH_DB_PATH") or "data/samajh.db")
     if not db_path.is_absolute():
         db_path = BACKEND_DIR / db_path
@@ -86,7 +119,7 @@ def get_settings() -> Settings:
     return Settings(
         provider=provider,
         model=model,
-        review_model=os.environ.get("SAMAJH_REVIEW_MODEL") or "claude-haiku-5-5",
+        review_model=_model_for(provider, os.environ.get("SAMAJH_REVIEW_MODEL"), review_default),
         effort=effort,
         db_path=db_path,
         max_concurrency=int(os.environ.get("SAMAJH_MAX_CONCURRENCY") or 4),

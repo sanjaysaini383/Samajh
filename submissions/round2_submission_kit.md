@@ -16,7 +16,7 @@ Done and verified against the mock provider, in `https://github.com/sanjaysaini3
 
 Not done, and must not be claimed:
 
-- Real generation with Claude (needs `ant auth login` or an API key in `backend/.env`).
+- Real generation (needs a Gemini key from Google AI Studio, free tier, or a Claude credential in `backend/.env`).
 - Teacher review of generated chapters; glossary verification.
 - The pilot. No learning numbers exist.
 - Measured cost and wall time per chapter.

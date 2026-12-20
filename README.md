@@ -14,7 +14,7 @@ Samajh helps a student understand what they used to need translated. The product
 
 - Working end to end against a **mock provider** (no network): pipeline, checks, items with an answerability pass, reader, check loop with "I don't know" and retests, placement, progress map, tutor, teacher review with corrections applied to the pack and term approval into the glossary, pilot runner, pack files for devices with no server, events, reports, a token and a daily spend cap for shared servers.
 - The bundled chapter *Chemical Reactions and Equations* is **hand-authored**: its Hindi rungs, items and terms were written by us and pass the same deterministic checks the pipeline applies to model output. It is labelled "reference" in the app.
-- **Real generation with Claude has not been run yet** on this machine; it needs credentials (below). Numbers for cost and wall time are therefore estimates from list prices, not measurements.
+- **Real generation has not been run yet** on this machine. It needs a model credential: a Gemini key from Google AI Studio (free tier) or a Claude credential (below). Numbers for cost and wall time are therefore estimates from list prices, not measurements.
 - **The pilot has not been run.** The protocol and the pre-registered primary outcome are in [docs/evaluation_plan.md](docs/evaluation_plan.md). No learning results are claimed anywhere in this repository.
 - Glossary rows are marked `curated` (entered by us from NCERT Hindi-edition usage, still to be verified by a subject teacher), not `verified`.
 
@@ -67,13 +67,15 @@ uvicorn app.main:app --reload --port 8000
 
 Open http://localhost:8000. The reference chapter opens without any credentials.
 
-**Real generation needs Claude credentials.** Sign in once with the browser flow and set the provider:
+**Real generation needs one model credential.** The cheapest path is a Gemini key from [Google AI Studio](https://aistudio.google.com/apikey), which has a free tier:
 
 ```bash
-ant auth login            # then LLM_PROVIDER=anthropic in backend/.env
+# backend/.env
+GEMINI_API_KEY=...             # provider becomes gemini; models default to gemini-helium + gemini-3.5-flash-lite
+SAMAJH_MAX_CONCURRENCY=1       # free tier: one section at a time stays under the per-minute limit
 ```
 
-or put an API key in `backend/.env` as `ANTHROPIC_API_KEY=...`. Without either, the server runs in **demo mode** (`LLM_PROVIDER=mock`): new chapters get clearly labelled placeholder rungs so every screen can still be exercised.
+`python scripts/gemini_models.py` lists the models the key can call, if the defaults have been renamed by the time you read this. Claude works the same way: `ant auth login` plus `LLM_PROVIDER=anthropic`, or `ANTHROPIC_API_KEY=...`. Without any credential the server runs in **demo mode** (`LLM_PROVIDER=mock`): new chapters get clearly labelled placeholder rungs so every screen can still be exercised.
 
 On a phone on the same Wi-Fi: run with `--host 0.0.0.0`, open `http://<laptop-ip>:8000`, add to home screen.
 
@@ -103,7 +105,7 @@ Lesson Pack (JSON) -> SQLite -> API -> PWA (IndexedDB) -> learner
 learner answers -> events (device first) -> /api/lessons/{id}/events -> reports, CSV
 ```
 
-Model calls use the official Anthropic SDK with structured outputs (`messages.parse` with Pydantic schemas), adaptive thinking at a configurable effort, a cached system prompt, and explicit handling of refusals. The provider is an interface; the mock implementation is deterministic and drives the test suite. See [docs/architecture.md](docs/architecture.md).
+The provider is an interface with three implementations. Claude uses the official Anthropic SDK with structured outputs (`messages.parse` with Pydantic schemas), adaptive thinking at a configurable effort, a cached system prompt, and explicit handling of refusals. Gemini uses the official `google-genai` SDK with a JSON Schema response format validated by the same Pydantic schemas, `thinking_level` mapped from the effort, and blocked prompts reported as refusals. The mock is deterministic and drives the test suite. The model names above are the Claude defaults; with Gemini the stages run on `gemini-helium` and the review on `gemini-3.5-flash-lite`. See [docs/architecture.md](docs/architecture.md).
 
 ## Measuring before and after
 
@@ -131,7 +133,7 @@ backend/app/
   schemas.py       Pydantic: model outputs, Lesson Pack, API requests
   prompts.py       adapt, review, items, tutor, OCR prompts
   glossary.py      the term file: load, match, prompt lines
-  llm/             provider interface, Anthropic provider, deterministic mock
+  llm/             provider interface, Anthropic provider, Gemini provider, deterministic mock
   pipeline/        extract, segment, mask, checks, items, runner
   storage.py       SQLite: lessons as JSON, events, reviews and daily spend as rows
   tutor.py         chapter-grounded context at a rung, streaming
@@ -140,7 +142,7 @@ backend/sample_data/     two original sample chapters, the hand-authored referen
 backend/tests/           pytest, fully offline with the mock provider
 frontend/                PWA: js/ (app, session, reader, check, learner, placement, progress, pilot, pack, ask, teacher, events, store, api, i18n, speech), css/, sw.js
 frontend/tests/          node --test: learner loop, retests, pack files, speech runs, span highlighting
-scripts/                 build_sample_pack.py, pilot_report.py, eval_fidelity.py, eval_pipeline.py, screenshot.mjs
+scripts/                 build_sample_pack.py, pilot_report.py, eval_fidelity.py, eval_pipeline.py, gemini_models.py, screenshot.mjs
 results/                 pipeline evaluation files written by eval_pipeline.py (none from a real model yet)
 docs/                    architecture, evaluation plan, responsible AI, screenshots
 submissions/             Round 1 text and PDF, Round 2 blueprint and kit
@@ -167,10 +169,11 @@ With `SAMAJH_API_TOKEN` set, the four endpoints that spend money (`POST /api/les
 
 | Variable | Default | Meaning |
 |---|---|---|
+| `GEMINI_API_KEY` | – | Google AI Studio key; the free tier is enough to generate chapters |
 | `ANTHROPIC_API_KEY` | – | API key, or sign in with `ant auth login` and set `LLM_PROVIDER=anthropic` |
-| `LLM_PROVIDER` | `anthropic` if credentials, else `mock` | `anthropic` or `mock` |
-| `SAMAJH_MODEL` | `claude-opus-5-5` | adaptation, items, tutor, photo OCR |
-| `SAMAJH_REVIEW_MODEL` | `claude-haiku-5-5` | the review pass |
+| `LLM_PROVIDER` | `anthropic` if a Claude credential, else `gemini` if a Gemini key, else `mock` | `gemini`, `anthropic` or `mock` |
+| `SAMAJH_MODEL` | `gemini-helium` / `claude-opus-5-5` | adaptation, items, tutor, photo OCR; a name from the other provider is ignored |
+| `SAMAJH_REVIEW_MODEL` | `gemini-3.5-flash-lite` / `claude-haiku-5-5` | the review and answerability passes |
 | `SAMAJH_EFFORT` | `high` | adaptation and items effort (`low`, `medium`, `high`) |
 | `SAMAJH_MAX_CONCURRENCY` | `4` | parallel section calls |
 | `SAMAJH_MAX_SECTIONS` | `12` | section budget per chapter |
@@ -197,7 +200,7 @@ No learner identity is collected; the participant field is a code handed out on 
 
 ## Next
 
-1. Run real generation on two NCERT Class 11 chapters with credentials, have a subject teacher review every paragraph, and record the counts.
+1. Run real generation on two NCERT Class 11 chapters (a Gemini free-tier key is enough), have a subject teacher review every paragraph, and record the counts.
 2. Run the pilot as pre-registered and publish the paired numbers, whatever they are.
 3. Verify the glossary rows against the NCERT Hindi editions (status `curated` to `verified`).
 4. Kannada: needs a term file anchored to the Karnataka textbooks before anything else.
