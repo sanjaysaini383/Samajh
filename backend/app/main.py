@@ -28,6 +28,20 @@ from .schemas import ApproveTermRequest, AskRequest, CreateLessonRequest, Lesson
 from .storage import Store, load_lesson_json, new_lesson_id, now_iso
 from .tutor import answer_stream
 
+
+class RevalidatedStaticFiles(StaticFiles):
+    """Static files that browsers must revalidate on every use.
+
+    Without a Cache-Control header a browser may treat a stylesheet or module as fresh for a
+    while (heuristic caching), so a redeploy shows new markup with old styles. no-cache keeps
+    the ETag/304 path, which is cheap, and the service worker still provides offline copies.
+    """
+
+    async def get_response(self, path: str, scope):
+        response = await super().get_response(path, scope)
+        response.headers["Cache-Control"] = "no-cache"
+        return response
+
 log = logging.getLogger("samajh")
 MAX_UPLOAD_BYTES = 10 * 1024 * 1024
 MIN_TEXT_CHARS = 200
@@ -358,7 +372,7 @@ def create_app(settings: Settings | None = None, store: Store | None = None) -> 
 
     # --------------------------------------------------------------- frontend
     if FRONTEND_DIR.exists():
-        app.mount("/", StaticFiles(directory=str(FRONTEND_DIR), html=True), name="frontend")
+        app.mount("/", RevalidatedStaticFiles(directory=str(FRONTEND_DIR), html=True), name="frontend")
     return app
 
 

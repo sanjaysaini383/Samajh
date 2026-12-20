@@ -354,7 +354,18 @@ async function boot() {
   window.addEventListener('hashchange', route);
   await route();
   syncEvents().catch(() => {});
-  if ('serviceWorker' in navigator) navigator.serviceWorker.register('/sw.js').catch(() => {});
+  if ('serviceWorker' in navigator) {
+    // When a new shell takes over, reload once if this page has only just loaded; otherwise tell the
+    // user so a half-filled form or a check in progress is not thrown away.
+    const hadController = !!navigator.serviceWorker.controller;
+    let handled = false;
+    navigator.serviceWorker.addEventListener('controllerchange', () => {
+      if (!hadController || handled) return;
+      handled = true;
+      if (performance.now() < 10000) location.reload(); else toast(t('update_ready'));
+    });
+    navigator.serviceWorker.register('/sw.js').catch(() => {});
+  }
 }
 
 boot();

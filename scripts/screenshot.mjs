@@ -1,6 +1,7 @@
 /* Headless Chrome screenshot with real mobile emulation + console capture, via the DevTools protocol.
    Usage: node scripts/screenshot.mjs <url> <out.png> [width=412] [height=915] [waitMs=4000]
    Env:   CHROME=<path to chrome/msedge>   SHOT_SCRIPT=<JS to run before capture (may return a Promise)>
+          SHOT_PROFILE=<dir to reuse as the browser profile; default is a fresh temporary one>
    Prints console messages and uncaught exceptions, so it doubles as a smoke test for the UI. */
 import { spawn } from 'node:child_process';
 import { existsSync, mkdtempSync, writeFileSync } from 'node:fs';
@@ -17,7 +18,8 @@ const CHROME = process.env.CHROME || [
 if (!CHROME) { console.error('No Chrome/Edge found; set CHROME=<path>'); process.exit(2); }
 
 const port = 9300 + Math.floor(Math.random() * 500);
-const profile = mkdtempSync(join(tmpdir(), 'samajh-shot-'));
+// SHOT_PROFILE=<dir> reuses a profile across runs, which exercises the service worker and HTTP cache.
+const profile = process.env.SHOT_PROFILE || mkdtempSync(join(tmpdir(), 'samajh-shot-'));
 const chrome = spawn(CHROME, ['--headless=new', '--disable-gpu', '--no-first-run', '--no-default-browser-check', `--remote-debugging-port=${port}`, `--user-data-dir=${profile}`, '--window-size=1200,900', 'about:blank'], { stdio: 'ignore' });
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 

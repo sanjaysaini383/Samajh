@@ -24,6 +24,7 @@ export const STRINGS = {
     skip: 'Skip to content',
     ui_lang: 'UI language',
     offline_banner: 'You are offline. Saved chapters, reading and the check still work; answers sync later.',
+    update_ready: 'A newer version is ready. Reload the page when convenient.',
     mock_banner: 'Demo mode: the server has no model credentials, so new chapters get placeholder text. The reference chapter is real.',
 
     step_1: 'Give a chapter',
@@ -281,6 +282,7 @@ export const STRINGS = {
     skip: 'सीधे सामग्री पर जाएँ',
     ui_lang: 'ऐप की भाषा',
     offline_banner: 'आप ऑफ़लाइन हैं। सेव किए अध्याय, पढ़ना और जाँच चलते रहेंगे; उत्तर बाद में sync होंगे।',
+    update_ready: 'नया संस्करण तैयार है। सुविधा हो तो पेज reload करें।',
     mock_banner: 'डेमो मोड: सर्वर पर मॉडल की credentials नहीं हैं, इसलिए नए अध्यायों में placeholder पाठ आएगा। संदर्भ अध्याय असली है।',
 
     step_1: 'अध्याय दें',

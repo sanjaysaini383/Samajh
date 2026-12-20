@@ -1,7 +1,7 @@
 /* Samajh service worker: the app shell is cached for offline use; Lesson Packs, learner state and
    unsent events live in IndexedDB; API calls always go to the network. Bump CACHE_NAME when shell
    files change. */
-const CACHE_NAME = 'samajh-shell-v6';
+const CACHE_NAME = 'samajh-shell-v7';
 const SHELL = [
   '/', '/index.html', '/manifest.webmanifest',
   '/css/styles.css',
@@ -13,7 +13,8 @@ const SHELL = [
 ];
 
 self.addEventListener('install', (event) => {
-  event.waitUntil(caches.open(CACHE_NAME).then((cache) => cache.addAll(SHELL)).then(() => self.skipWaiting()));
+  // cache: 'reload' bypasses the browser's HTTP cache, so a new shell never re-caches stale files.
+  event.waitUntil(caches.open(CACHE_NAME).then((cache) => cache.addAll(SHELL.map((u) => new Request(u, { cache: 'reload' })))).then(() => self.skipWaiting()));
 });
 
 self.addEventListener('activate', (event) => {
@@ -37,7 +38,7 @@ self.addEventListener('fetch', (event) => {
   event.respondWith(
     caches.open(CACHE_NAME).then(async (cache) => {
       const cached = await cache.match(event.request);
-      const network = fetch(event.request)
+      const network = fetch(event.request, { cache: 'no-cache' })
         .then((resp) => { if (resp && resp.ok) cache.put(event.request, resp.clone()); return resp; })
         .catch(() => undefined);
       return cached || (await network) || Response.error();
