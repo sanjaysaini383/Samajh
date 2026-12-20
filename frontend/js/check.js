@@ -10,6 +10,7 @@ import { el, session, paragraphById } from './session.js';
 import { logEvent } from './events.js';
 import { afterEnglish, afterHindi, afterSibling, afterReask, optionOrder, orderItems, countDue, isDue } from './learner.js';
 import { renderParagraph } from './reader.js';
+import { icon } from './icons.js';
 
 /* Renders one multiple-choice item. onAnswer({correct, unknown, ms, picked}) fires once, after submit
    or after "I don't know". With dontKnow: false the button is left out (pilot items). */
@@ -17,8 +18,8 @@ export function renderItem(container, text, { lang, order, answerIndex, onAnswer
   const name = `opt-${Math.random().toString(36).slice(2, 8)}`;
   const started = performance.now();
   const opts = el('div', { class: 'opts', role: 'radiogroup' }, order.map((orig, k) =>
-    el('label', { dataset: { orig: String(orig) } }, el('input', { type: 'radio', name, value: String(orig) }), el('span', { lang }, `${'ABCD'[k]}. ${text.options[orig]}`))));
-  const submit = el('button', { class: 'btn btn-primary', type: 'button' }, t('submit_answer'));
+    el('label', { dataset: { orig: String(orig) } }, el('input', { type: 'radio', name, value: String(orig) }), el('span', { class: 'opt-letter', 'aria-hidden': 'true' }, 'ABCD'[k]), el('span', { lang }, text.options[orig]))));
+  const submit = el('button', { class: 'btn btn-primary', type: 'button' }, icon('check'), t('submit_answer'));
   const skip = dontKnow ? el('button', { class: 'btn btn-ghost', type: 'button' }, t('dont_know')) : null;
   const feedback = el('div', { class: 'feedback', 'aria-live': 'polite' });
   const card = el('div', { class: 'q' },
@@ -80,7 +81,7 @@ export function renderCheck(root, pack, ctx, { all = false } = {}) {
   const ordered = orderItems(pack.items || [], session.state.concepts);
   const dueCount = countDue(pack.items || [], session.state.concepts);
   const items = all || dueCount === 0 ? ordered : ordered.slice(0, dueCount);
-  if (!items.length) { root.append(el('div', { class: 'card' }, el('p', { class: 'muted' }, t('no_items')))); return; }
+  if (!items.length) { root.append(el('p', { class: 'empty' }, t('no_items'))); return; }
   const totals = { asked: 0, climbed: 0, language: 0, concept: 0, unknown: 0, retests: 0 };
   let i = 0;
 
@@ -90,18 +91,21 @@ export function renderCheck(root, pack, ctx, { all = false } = {}) {
     const pid = item.paragraph_ids[0];
     const retest = isDue(session.state.concepts[item.concept]);
     if (retest) totals.retests += 1;
-    return el('div', { class: 'check-head' },
-      el('span', { class: 'badge' }, t('question_n', { i: i + 1, n: items.length })),
-      el('span', { class: 'badge badge-info' }, item.concept),
-      retest ? el('span', { class: 'badge badge-ok', title: t('retest_help') }, t('retest')) : null,
-      el('span', { class: 'badge' }, `${pid} · ${t('rung_short')} ${session.rungOf(pid)}`),
-      step ? el('span', { class: 'badge badge-warn' }, step) : null);
+    return el('div', {},
+      el('div', { class: 'qbar', role: 'progressbar', 'aria-valuemin': '0', 'aria-valuemax': String(items.length), 'aria-valuenow': String(i + 1), 'aria-label': t('question_n', { i: i + 1, n: items.length }) },
+        el('span', { style: `width:${Math.round((i / items.length) * 100)}%` })),
+      el('div', { class: 'check-head' },
+        el('b', {}, t('question_n', { i: i + 1, n: items.length })),
+        el('span', {}, item.concept),
+        retest ? el('span', { class: 'badge badge-ok', title: t('retest_help') }, t('retest')) : null,
+        el('span', { class: 'faint' }, `${pid} · ${t('rung_short')} ${session.rungOf(pid)}`),
+        step ? el('span', { class: 'badge badge-warn' }, step) : null));
   };
 
-  const nextButton = () => el('button', { class: 'btn btn-dark', type: 'button', onclick: () => { i += 1; draw(); } }, i + 1 < items.length ? t('next_question') : t('finish'));
+  const nextButton = () => el('div', { class: 'q-next' }, el('button', { class: 'btn btn-dark', type: 'button', onclick: () => { i += 1; draw(); } }, i + 1 < items.length ? t('next_question') : t('finish'), icon('chevron-right')));
 
   const finish = () => {
-    root.replaceChildren(el('div', { class: 'card' },
+    root.replaceChildren(el('div', { class: 'panel check done-card' },
       el('h2', {}, t('check_done')),
       el('div', { class: 'stat-grid' },
         el('div', { class: 'stat' }, el('div', { class: 'v' }, String(totals.asked)), el('div', { class: 'k' }, t('answered'))),
@@ -112,10 +116,10 @@ export function renderCheck(root, pack, ctx, { all = false } = {}) {
         el('div', { class: 'stat' }, el('div', { class: 'v' }, String(totals.retests)), el('div', { class: 'k' }, t('retests')))),
       el('p', { class: 'muted' }, t('check_done_note')),
       el('p', { class: 'small muted' }, t('retest_note')),
-      el('div', { class: 'row' },
-        el('button', { class: 'btn btn-primary', type: 'button', onclick: () => ctx.go('progress') }, t('tab_progress')),
-        el('button', { class: 'btn', type: 'button', onclick: () => ctx.go('read') }, t('tab_read')),
-        el('button', { class: 'btn btn-ghost', type: 'button', onclick: () => renderCheck(root, pack, ctx, { all: true }) }, t('again_all')))));
+      el('div', { class: 'actions', style: 'margin-top: var(--s4)' },
+        el('button', { class: 'btn btn-primary', type: 'button', onclick: () => ctx.go('progress') }, t('tab_progress'), icon('chevron-right')),
+        el('button', { class: 'btn', type: 'button', onclick: () => ctx.go('read') }, icon('book'), t('tab_read')),
+        el('button', { class: 'btn btn-ghost', type: 'button', onclick: () => renderCheck(root, pack, ctx, { all: true }) }, icon('refresh'), t('again_all')))));
   };
 
   const draw = () => {
@@ -126,7 +130,7 @@ export function renderCheck(root, pack, ctx, { all = false } = {}) {
     const order = optionOrder(item.id, item.en.options.length);
     const rungBefore = session.rungOf(pid);
     root.replaceChildren();
-    const card = el('div', { class: 'card check-card' }, header(item));
+    const card = el('div', { class: 'panel check' }, header(item));
     root.append(card);
     const body = el('div');
     card.append(body);
@@ -170,8 +174,8 @@ export function renderCheck(root, pack, ctx, { all = false } = {}) {
         el('div', { class: 'glossed' },
           tappableStem(item.en.stem, (word) => log({ phase: 'blocker', concept: item.concept, item_id: item.id, paragraph_id: pid, lang: 'en', correct: false, detail: word })),
           el('p', { lang: 'hi', class: 'muted' }, item.hi.stem)),
-        p && p.terms && p.terms.length ? el('div', { class: 'chips' }, el('span', { class: 'chips-label' }, t('terms_in_para')), p.terms.map((x) => el('span', { class: 'chip' }, el('b', {}, x.en), ' = ', el('span', { lang: 'hi' }, x.hi)))) : null,
-        el('button', { class: 'btn btn-dark', type: 'button', onclick: (e) => { e.target.disabled = true; body.append(el('p', { class: 'step-note' }, t('sibling_intro'))); askSibling(); } }, t('continue'))));
+        p && p.terms && p.terms.length ? el('div', { class: 'terms-line' }, el('span', { class: 'lab' }, t('terms_in_para')), p.terms.map((x) => el('span', { class: 'term-pair' }, el('b', {}, x.en), ' · ', el('span', { lang: 'hi' }, x.hi)))) : null,
+        el('button', { class: 'btn btn-dark', type: 'button', onclick: (e) => { e.currentTarget.disabled = true; body.append(el('p', { class: 'step-note' }, t('sibling_intro'))); askSibling(); } }, t('continue'), icon('chevron-right'))));
     };
 
     const askSibling = () => {
@@ -195,7 +199,7 @@ export function renderCheck(root, pack, ctx, { all = false } = {}) {
         el('p', {}, unsure ? t('diag_unknown_note') : t('diag_concept_note')));
       if (dep) box.append(el('div', { class: 'lab' }, t('prerequisite')), renderParagraph(dep));
       if (p) box.append(el('div', { class: 'lab' }, t('this_paragraph')), renderParagraph(p));
-      box.append(el('button', { class: 'btn btn-dark', type: 'button', onclick: (e) => { e.target.disabled = true; body.append(el('p', { class: 'step-note' }, t('reask_intro'))); askAgain(); } }, t('try_again')));
+      box.append(el('button', { class: 'btn btn-dark', type: 'button', onclick: (e) => { e.currentTarget.disabled = true; body.append(el('p', { class: 'step-note' }, t('reask_intro'))); askAgain(); } }, icon('refresh'), t('try_again')));
       body.append(box);
     };
 
