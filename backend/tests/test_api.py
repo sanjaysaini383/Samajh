@@ -240,13 +240,16 @@ def test_generation_needs_the_token_when_one_is_set(tmp_path):
 
 
 def test_daily_budget_stops_generation_but_not_reading(tmp_path):
-    import asyncio
+    import sqlite3
+
+    from app.storage import today
 
     app = create_app(settings=_settings(tmp_path, daily_budget_inr=50.0))
     with TestClient(app) as c:
         body = {"sample_id": "chemical_reactions", "language": "hi"}
         assert c.post("/api/lessons", json=body).status_code == 202, "under the cap"
-        asyncio.run(app.state.store.add_spend(calls=3, input_tokens=100, output_tokens=50, usd=0.7, inr=60.0))
+        with sqlite3.connect(tmp_path / "t.db") as db:  # a day of spend, written outside the app's loop
+            db.execute("INSERT INTO spend (day, calls, input_tokens, output_tokens, usd, inr) VALUES (?, 3, 100, 50, 0.7, 60.0)", (today(),))
         assert c.get("/api/config").json()["spent_today"]["inr"] == 60.0
         r = c.post("/api/lessons", json=body)
         assert r.status_code == 429 and "Daily budget" in r.json()["detail"]
