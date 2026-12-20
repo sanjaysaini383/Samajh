@@ -15,6 +15,7 @@ import { optionOrder } from './learner.js';
 import { renderItem } from './check.js';
 import { renderParagraph } from './reader.js';
 import { api } from './api.js';
+import { icon } from './icons.js';
 
 const ARMS = ['samajh', 'english'];
 
@@ -56,20 +57,20 @@ export function renderPilot(root, pack, ctx) {
   drawItemsNote(parsed);
   itemsBox.addEventListener('change', () => { prefs.set(key, itemsBox.value); drawItemsNote(parseTeacherItems(itemsBox.value)); });
 
-  const report = el('div', { class: 'small muted' });
+  const report = el('div', { class: 'small muted report' });
   const drawReport = async () => {
     try {
       const r = await api.report(pack.id);
       const arms = Object.entries(r.arms || {});
       report.replaceChildren(...[el('b', {}, t('pilot_server_counts')), ' ', `${r.participants} ${t('participants')} · ${r.events} ${t('events')}`,
         arms.length ? el('ul', {}, arms.map(([name, a]) => el('li', {}, `${t(`arm_${name}`) || name}: ${a.participants} ${t('participants')}, ${a.correct}/${a.asked} (${a.accuracy_pct}%)${a.reading_n ? `, ${t('reading')} ${a.reading_avg_s} s` : ''}`))) : null,
-        el('a', { href: `/api/report.csv?lesson=${encodeURIComponent(pack.id)}`, class: 'btn btn-sm' }, t('download_csv'))].filter(Boolean));
+        el('a', { href: `/api/report.csv?lesson=${encodeURIComponent(pack.id)}`, class: 'btn btn-sm', style: 'margin-top: var(--s2)' }, icon('download'), t('download_csv'))].filter(Boolean));
     } catch (_) { report.textContent = t('ask_offline'); }
   };
   drawReport();
 
   const stage = el('div');
-  const start = el('button', { class: 'btn btn-primary', type: 'button' }, t('pilot_start'));
+  const start = el('button', { class: 'btn btn-primary', type: 'button' }, t('pilot_start'), icon('chevron-right'));
   start.addEventListener('click', async () => {
     const participant = code.value.trim();
     if (!participant) { code.focus(); return; }
@@ -82,27 +83,27 @@ export function renderPilot(root, pack, ctx) {
     stage.scrollIntoView({ block: 'start' });
   });
 
-  root.append(el('div', { class: 'card' },
-    el('h2', {}, t('pilot_title')),
-    el('p', { class: 'muted' }, t('pilot_intro')),
-    el('div', { class: 'row' },
-      el('label', { class: 'grow' }, t('participant'), code),
-      el('label', { class: 'grow' }, t('arm'), arm),
-      el('label', { class: 'grow' }, t('section'), sectionSel)),
-    el('label', {}, t('pilot_items'), itemsBox), itemsNote,
+  root.append(el('div', { class: 'panel' },
+    el('div', { class: 'panel-head' }, el('div', {}, el('h2', {}, t('pilot_title')), el('p', { class: 'small muted' }, t('pilot_intro')))),
+    el('div', { class: 'field-row' },
+      el('label', { class: 'field' }, el('span', {}, t('participant')), code),
+      el('label', { class: 'field' }, el('span', {}, t('arm')), arm),
+      el('label', { class: 'field' }, el('span', {}, t('section')), sectionSel)),
+    el('label', { class: 'field' }, el('span', {}, t('pilot_items')), itemsBox), itemsNote,
     el('p', { class: 'help' }, t('pilot_items_help')),
-    el('div', { class: 'row' }, start),
+    el('div', { class: 'actions', style: 'margin-top: var(--s4)' }, start),
+    el('div', { class: 'hairline' }),
     report));
   root.append(stage);
 }
 
 function runSession(stage, pack, { participant, arm, section, items, onDone }) {
   stage.replaceChildren();
-  const card = el('div', { class: 'card pilot-card' });
+  const card = el('div', { class: 'panel pilot-card' });
   stage.append(card);
   const paras = section.paragraphs || [];
   const started = performance.now();
-  const head = el('div', { class: 'check-head' }, el('span', { class: 'badge' }, participant), el('span', { class: 'badge badge-info' }, t(`arm_${arm}`)), el('span', { class: 'badge' }, section.heading_en));
+  const head = el('div', { class: 'check-head' }, el('b', {}, participant), el('span', { class: 'badge badge-info' }, t(`arm_${arm}`)), el('span', {}, section.heading_en));
   card.append(head, el('p', { class: 'muted' }, arm === 'samajh' ? t('pilot_read_samajh') : t('pilot_read_english')));
   const reading = el('div', { class: 'pilot-reading' });
   for (const p of paras) {
@@ -110,7 +111,7 @@ function runSession(stage, pack, { participant, arm, section, items, onDone }) {
     else reading.append(el('article', { class: 'pwrap' }, el('div', { class: 'phead' }, el('span', { class: 'pid' }, p.id)), el('p', { class: 'para rung-3', lang: 'en' }, p.source)));
   }
   card.append(reading);
-  const done = el('button', { class: 'btn btn-dark', type: 'button' }, t('pilot_done_reading'));
+  const done = el('button', { class: 'btn btn-dark', type: 'button' }, t('pilot_done_reading'), icon('chevron-right'));
   card.append(done);
   done.addEventListener('click', async () => {
     const ms = Math.round(performance.now() - started);
@@ -133,11 +134,11 @@ function runSession(stage, pack, { participant, arm, section, items, onDone }) {
         return;
       }
       const item = items[i];
-      body.replaceChildren(el('div', { class: 'check-head' }, el('span', { class: 'badge' }, t('question_n', { i: i + 1, n: items.length })), el('span', { class: 'badge badge-info' }, item.concept)));
+      body.replaceChildren(el('div', { class: 'check-head' }, el('b', {}, t('question_n', { i: i + 1, n: items.length })), el('span', {}, item.concept)));
       renderItem(body, { stem: item.stem, options: item.options, explanation: '' }, { lang: 'en', order: optionOrder(`${participant}:${item.id}`, 4), answerIndex: item.answer_index, dontKnow: false, onAnswer: async ({ correct, ms: itemMs }) => {
         if (correct) correctCount += 1;
         await logEvent(pack.id, participant, { phase: 'pilot', concept: item.concept, item_id: item.id, paragraph_id: paras[0] ? paras[0].id : '', lang: 'en', correct, ms: itemMs, arm });
-        body.append(el('button', { class: 'btn btn-dark', type: 'button', onclick: () => { i += 1; draw(); } }, i + 1 < items.length ? t('next_question') : t('finish')));
+        body.append(el('div', { class: 'q-next' }, el('button', { class: 'btn btn-dark', type: 'button', onclick: () => { i += 1; draw(); } }, i + 1 < items.length ? t('next_question') : t('finish'), icon('chevron-right'))));
       } });
     };
     draw();

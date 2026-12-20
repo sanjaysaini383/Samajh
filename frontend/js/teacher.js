@@ -7,6 +7,7 @@ import { t } from './i18n.js';
 import { prefs } from './store.js';
 import { el, paragraphsOf } from './session.js';
 import { teacherBadge } from './reader.js';
+import { icon } from './icons.js';
 
 function order(p) {
   if (p.checks && (p.checks.status === 'needs_review' || p.checks.status === 'failed')) return 0;
@@ -32,7 +33,8 @@ function statCard(pack) {
     [t('teacher_corrected'), s.teacher_corrected ?? 0],
   ];
   if (u.calls) cells.push([t('cost'), `₹${(u.estimated_inr ?? 0).toFixed(2)}`], [t('seconds'), `${Math.round(u.seconds || 0)} s`]);
-  return el('div', { class: 'stat-grid' }, cells.map(([k, v]) => el('div', { class: 'stat' }, el('div', { class: 'v' }, String(v)), el('div', { class: 'k' }, k))));
+  const tone = (k, v) => (v && (k === t('needs_review') || k === t('items_flagged')) ? ' stat-bad' : v && (k === t('flagged') || k === t('unofficial')) ? ' stat-warn' : '');
+  return el('div', { class: 'stat-grid cols-6' }, cells.map(([k, v]) => el('div', { class: `stat${tone(k, v)}` }, el('div', { class: 'v' }, String(v)), el('div', { class: 'k' }, k))));
 }
 
 export async function renderReview(root, pack) {
@@ -45,38 +47,39 @@ export async function renderReview(root, pack) {
   const reviewer = el('input', { type: 'text', id: 'reviewer', value: prefs.get('reviewer', ''), maxlength: 32, autocomplete: 'off' });
   reviewer.addEventListener('change', () => prefs.set('reviewer', reviewer.value.trim()));
 
-  const counts = el('p', { class: 'small muted' });
-  const drawCounts = (c) => { counts.textContent = `${t('review_counts')}: ok ${c.ok} · minor ${c.minor} · wrong ${c.wrong} · ${c.reviewed} ${t('reviewed')}`; };
+  const counts = el('p', { class: 'small muted', style: 'min-height: var(--control); display: flex; align-items: center' });
+  const drawCounts = (c) => { counts.textContent = `ok ${c.ok} · minor ${c.minor} · wrong ${c.wrong} · ${c.reviewed} ${t('reviewed')}`; };
   drawCounts(reviews.counts);
 
-  const head = el('div', { class: 'card' },
-    el('h2', {}, t('review_title')),
-    el('p', { class: 'muted' }, t('review_intro')),
-    el('div', { class: 'row' },
-      el('div', {}, el('span', { class: 'badge' }, `${t('model_badge')}: ${pack.model}`), ' ', el('span', { class: 'badge' }, `review: ${pack.review_model}`), ' ', el('span', { class: 'badge' }, pack.provider)),
-    ),
+  const head = el('div', { class: 'panel' },
+    el('div', { class: 'panel-head' }, el('div', {}, el('h2', {}, t('review_title')), el('p', { class: 'small muted' }, t('review_intro')))),
+    el('div', { class: 'model-line' }, el('span', {}, `${t('model_badge')}: `, el('b', {}, pack.model)), el('span', {}, 'review: ', el('b', {}, pack.review_model)), el('span', {}, el('b', {}, pack.provider))),
     statCard(pack),
-    el('label', { for: 'reviewer' }, t('reviewer')), reviewer, counts);
+    el('div', { class: 'field-row' }, el('label', { class: 'field', for: 'reviewer' }, el('span', {}, t('reviewer')), reviewer), el('div', { class: 'field' }, el('span', { class: 'field-label' }, t('review_counts')), counts)));
   root.append(head);
 
   const flaggedItems = (pack.items || []).filter((it) => it.answerability === 'flagged');
   if (flaggedItems.length) {
-    root.append(el('div', { class: 'card' }, el('h3', {}, t('flagged_items_title')), el('p', { class: 'muted small' }, t('flagged_items_help')),
+    root.append(el('div', { class: 'panel review-card' }, el('h3', {}, t('flagged_items_title')), el('p', { class: 'muted small' }, t('flagged_items_help')),
       el('ul', { class: 'flags' }, flaggedItems.map((it) => el('li', {}, el('b', {}, `${it.id} · ${it.concept}: `), it.en.stem, ' ', el('span', { class: 'muted' }, (it.problems || []).join('; ')))))));
   }
 
   const paras = paragraphsOf(pack).filter((p) => p.r1).map((p, i) => ({ p, i })).sort((a, b) => order(a.p) - order(b.p) || a.i - b.i);
   for (const { p } of paras) {
-    const card = el('div', { class: 'card review-card', id: `review-${p.id}` });
+    const card = el('div', { class: 'panel review-card', id: `review-${p.id}` });
     card.append(el('div', { class: 'phead' }, el('span', { class: 'pid' }, p.id),
       el('div', { class: 'markers' },
         p.checks && p.checks.status === 'needs_review' ? el('span', { class: 'badge badge-bad' }, t('needs_review')) : null,
-        p.checks && p.checks.status === 'retried' ? el('span', { class: 'badge' }, 'retried') : null,
+        p.checks && p.checks.status === 'retried' ? el('span', { class: 'badge badge-outline' }, 'retried') : null,
         p.review_flags && p.review_flags.length ? el('span', { class: 'badge badge-warn' }, `${t('flagged')} (${p.review_flags.length})`) : null,
-        (p.terms || []).some((x) => !x.official) ? el('span', { class: 'badge badge-info' }, t('unofficial')) : null)));
-    card.append(el('div', { class: 'source' }, el('span', { class: 'lab' }, t('source_label')), p.source));
-    if (p.review_flags && p.review_flags.length) card.append(el('ul', { class: 'flags' }, p.review_flags.map((f) => el('li', {}, el('b', {}, `${f.kind}: `), el('span', { lang: 'hi' }, f.text), f.note ? ` (${f.note})` : ''))));
-    if (p.checks && p.checks.failures && p.checks.failures.length) card.append(el('ul', { class: 'flags' }, p.checks.failures.map((f) => el('li', {}, f))));
+        (p.terms || []).some((x) => !x.official) ? el('span', { class: 'badge badge-outline' }, t('unofficial')) : null)));
+    const compare = el('div', { class: 'compare' });
+    const left = el('div', {}, el('div', { class: 'source' }, el('span', { class: 'lab' }, t('source_label')), p.source));
+    const right = el('div', {});
+    compare.append(left, right);
+    card.append(compare);
+    if (p.review_flags && p.review_flags.length) left.append(el('ul', { class: 'flags' }, p.review_flags.map((f) => el('li', {}, el('b', {}, `${f.kind}: `), el('span', { lang: 'hi' }, f.text), f.note ? ` (${f.note})` : ''))));
+    if (p.checks && p.checks.failures && p.checks.failures.length) left.append(el('ul', { class: 'flags' }, p.checks.failures.map((f) => el('li', {}, f))));
     for (const rung of [1, 2]) {
       const text = rung === 1 ? p.r1 : p.r2;
       if (!text) continue;
@@ -85,11 +88,11 @@ export async function renderReview(root, pack) {
       const radios = ['ok', 'minor', 'wrong'].map((v) => el('label', {}, el('input', { type: 'radio', name, value: v, checked: prev && prev.verdict === v ? true : null }), t(`verdict_${v}`)));
       const correction = el('textarea', { rows: 2, placeholder: t('correction'), 'aria-label': t('correction') }, prev ? prev.correction : '');
       const applyBox = el('input', { type: 'checkbox' });
-      const applyLabel = el('label', { class: 'apply-label' }, applyBox, ' ', t('apply_correction'));
+      const applyLabel = el('label', { class: 'check-label small' }, applyBox, t('apply_correction'));
       const status = el('div', { class: 'small muted' }, prev ? `${t('saved')}: ${prev.verdict}${prev.reviewer ? ` (${prev.reviewer})` : ''}` : '');
       const rungText = el('p', { class: `para rung-${rung}`, lang: rung === 1 ? 'hi' : 'en' }, text);
       const markRow = el('div', { class: 'markers' }, teacherBadge(p, rung));
-      const save = el('button', { class: 'btn btn-sm btn-dark', type: 'button' }, t('save_verdict'));
+      const save = el('button', { class: 'btn btn-sm btn-primary', type: 'button' }, icon('check'), t('save_verdict'));
       save.addEventListener('click', async () => {
         const picked = card.querySelector(`input[name="${name}"]:checked`);
         if (!picked) return;
@@ -110,13 +113,13 @@ export async function renderReview(root, pack) {
           status.textContent = err.offline ? t('ask_offline') : `${t('error_generic')}: ${err.message}`;
         } finally { save.disabled = false; }
       });
-      card.append(el('div', { class: 'review-rung' },
-        el('div', { class: 'row' }, el('div', { class: 'lab' }, t(`rung_${rung}_long`)), markRow),
+      right.append(el('div', { class: 'review-rung' },
+        el('div', { class: 'row row-between' }, el('span', { class: 'lab', style: 'margin: 0' }, t(`rung_${rung}_long`)), markRow),
         rungText,
-        el('div', { class: 'choice' }, radios),
+        el('div', { class: 'verdict-row' }, el('div', { class: 'choice' }, radios)),
         correction,
         applyLabel,
-        el('div', { class: 'row' }, save, status)));
+        el('div', { class: 'row', style: 'margin-top: var(--s3)' }, save, status)));
     }
     root.append(card);
   }

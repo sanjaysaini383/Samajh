@@ -4,6 +4,7 @@
 import { api } from './api.js';
 import { t } from './i18n.js';
 import { stt, tts } from './speech.js';
+import { icon } from './icons.js';
 import { el, session, paragraphsOf, firstWords, rungText } from './session.js';
 
 const histories = new Map(); // lesson id -> [{role, content}]
@@ -34,8 +35,8 @@ export function renderAsk(root, pack, { paragraphId = '', rung = null, onCite } 
 
   const log = el('div', { class: 'chat', 'aria-live': 'polite' });
   const input = el('textarea', { placeholder: t('ask_placeholder'), rows: 2, 'aria-label': t('ask_title') });
-  const send = el('button', { class: 'btn btn-primary', type: 'button' }, t('send'));
-  const mic = el('button', { class: 'btn btn-icon', type: 'button', 'aria-label': t('mic'), title: t('mic') }, '🎤');
+  const send = el('button', { class: 'btn btn-primary btn-icon', type: 'button', 'aria-label': t('send'), title: t('send') }, icon('send', 18));
+  const mic = el('button', { class: 'btn btn-icon', type: 'button', 'aria-label': t('mic'), title: t('mic') }, icon('mic', 18));
   let stop = null;
 
   const drawLog = () => {
@@ -45,7 +46,7 @@ export function renderAsk(root, pack, { paragraphId = '', rung = null, onCite } 
       else {
         bubble.append(renderAnswer(m.content, (pid) => onCite && onCite(pid)));
         if (tts.supported && m.content) bubble.append(el('div', { class: 'msg-tools' }, el('button', { class: 'btn btn-sm btn-ghost', type: 'button',
-          onclick: () => tts.speak(m.content, Number(rungSel.value) === 1 ? 'hi-IN' : 'en-IN') }, t('listen'))));
+          onclick: () => tts.speak(m.content, Number(rungSel.value) === 1 ? 'hi-IN' : 'en-IN') }, icon('volume'), t('listen'))));
       }
       return bubble;
     }));
@@ -101,15 +102,14 @@ export function renderAsk(root, pack, { paragraphId = '', rung = null, onCite } 
   rungSel.addEventListener('change', drawContext);
   drawContext();
 
-  root.append(el('div', { class: 'card' },
-    el('h2', {}, t('ask_title')),
-    el('p', { class: 'muted' }, t('ask_intro')),
-    el('div', { class: 'row' },
-      el('label', { class: 'grow', for: 'ask-para' }, t('ask_paragraph'), paraSel),
-      el('label', { class: 'grow', for: 'ask-rung' }, t('ask_rung'), rungSel)),
+  root.append(el('div', { class: 'panel' },
+    el('div', { class: 'panel-head' }, el('div', {}, el('h2', {}, t('ask_title')), el('p', { class: 'small muted' }, t('ask_intro')))),
+    el('div', { class: 'ask-toolbar' },
+      el('label', { class: 'field', for: 'ask-para' }, el('span', {}, t('ask_paragraph')), paraSel),
+      el('label', { class: 'field', for: 'ask-rung' }, el('span', {}, t('ask_rung')), rungSel)),
     context,
     log,
-    el('div', { class: 'chat-form' }, input, mic, send)));
+    el('div', { class: 'composer' }, input, mic, send)));
   drawLog();
   if (paragraphId) input.focus();
 }
