@@ -323,7 +323,11 @@ async def run_pipeline(
             await asyncio.gather(*(guarded(review_section, pack, sec, review_provider, usage, store) for sec in pack.sections if sec.status == "ready"))
 
         async def do_items():
-            results = await asyncio.gather(*(items_section(pack, sec, provider, settings, glossary, usage, store) for sec in pack.sections if sec.status == "ready"))
+            async def guarded_items(sec):
+                async with semaphore:  # the items stage must respect max_concurrency like every other stage
+                    return await items_section(pack, sec, provider, settings, glossary, usage, store)
+
+            results = await asyncio.gather(*(guarded_items(sec) for sec in pack.sections if sec.status == "ready"))
             pack.items = []
             for item in (it for group in results for it in group):
                 item.id = f"I{len(pack.items) + 1}"

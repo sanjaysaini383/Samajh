@@ -88,12 +88,13 @@ def _wrap(exc: Exception) -> LLMError:
 class GeminiProvider(LLMProvider):
     name = "gemini"
 
-    def __init__(self, model: str, *, client=None, timeout: float = 240.0, max_retries: int = 4) -> None:
+    def __init__(self, model: str, *, client=None, timeout: float = 240.0, max_retries: int = 6) -> None:
         self.model = model
         if client is None:
             options = types.HttpOptions(
                 timeout=int(timeout * 1000),
-                retry_options=types.HttpRetryOptions(attempts=max_retries, initial_delay=2.0, max_delay=30.0, http_status_codes=RETRY_STATUS),
+                # The free tier allows 5 requests a minute per model, so the backoff must be able to wait out a full minute.
+                retry_options=types.HttpRetryOptions(attempts=max_retries, initial_delay=3.0, max_delay=60.0, http_status_codes=RETRY_STATUS),
             )
             try:
                 client = genai.Client(http_options=options)

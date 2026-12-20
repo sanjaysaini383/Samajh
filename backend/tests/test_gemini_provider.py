@@ -130,12 +130,13 @@ async def test_ocr_sends_the_image_inline():
 
 
 def test_settings_pick_gemini_from_the_key_and_keep_model_names_matching(monkeypatch):
-    for name in ("ANTHROPIC_API_KEY", "ANTHROPIC_AUTH_TOKEN", "LLM_PROVIDER", "SAMAJH_MODEL", "SAMAJH_REVIEW_MODEL", "GOOGLE_API_KEY"):
+    for name in ("ANTHROPIC_API_KEY", "ANTHROPIC_AUTH_TOKEN", "LLM_PROVIDER", "SAMAJH_MODEL", "SAMAJH_REVIEW_MODEL", "GOOGLE_API_KEY", "SAMAJH_MAX_CONCURRENCY"):
         monkeypatch.delenv(name, raising=False)
     monkeypatch.setenv("GEMINI_API_KEY", "test-key")
     s = get_settings()
     assert (s.provider, s.model, s.review_model) == ("gemini", "gemini-helium", "gemini-3.5-flash-lite")
     assert s.has_credentials
+    assert s.max_concurrency == 1, "one call at a time: the Gemini free tier allows 5 requests a minute per model"
     monkeypatch.setenv("SAMAJH_MODEL", "claude-opus-5-5")  # a leftover from the Claude setup
     s = get_settings()
     assert s.model == "gemini-helium", "a Claude model name is not sent to Gemini"
@@ -146,3 +147,4 @@ def test_settings_pick_gemini_from_the_key_and_keep_model_names_matching(monkeyp
     monkeypatch.setenv("LLM_PROVIDER", "anthropic")
     monkeypatch.setenv("SAMAJH_MODEL", "gemini-3.8-flash")
     assert get_settings().model == "claude-opus-5-5", "and a Gemini name is not sent to Claude"
+    assert get_settings().max_concurrency == 4

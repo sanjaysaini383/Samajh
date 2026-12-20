@@ -72,10 +72,9 @@ Open http://localhost:8000. The reference chapter opens without any credentials.
 ```bash
 # backend/.env
 GEMINI_API_KEY=...             # provider becomes gemini; models default to gemini-helium + gemini-3.5-flash-lite
-SAMAJH_MAX_CONCURRENCY=1       # free tier: one section at a time stays under the per-minute limit
 ```
 
-`python scripts/gemini_models.py` lists the models the key can call, if the defaults have been renamed by the time you read this. Claude works the same way: `ant auth login` plus `LLM_PROVIDER=anthropic`, or `ANTHROPIC_API_KEY=...`. Without any credential the server runs in **demo mode** (`LLM_PROVIDER=mock`): new chapters get clearly labelled placeholder rungs so every screen can still be exercised.
+On Gemini the pipeline makes one model call at a time by default, because the free tier allows 5 requests a minute per model; a chapter of a dozen paragraphs takes a few minutes. A paid key can raise `SAMAJH_MAX_CONCURRENCY`. `python scripts/gemini_models.py` lists the models the key can call, if the defaults have been renamed by the time you read this. Claude works the same way: `ant auth login` plus `LLM_PROVIDER=anthropic`, or `ANTHROPIC_API_KEY=...`. Without any credential the server runs in **demo mode** (`LLM_PROVIDER=mock`): new chapters get clearly labelled placeholder rungs so every screen can still be exercised.
 
 On a phone on the same Wi-Fi: run with `--host 0.0.0.0`, open `http://<laptop-ip>:8000`, add to home screen.
 
@@ -175,7 +174,7 @@ With `SAMAJH_API_TOKEN` set, the four endpoints that spend money (`POST /api/les
 | `SAMAJH_MODEL` | `gemini-helium` / `claude-opus-5-5` | adaptation, items, tutor, photo OCR; a name from the other provider is ignored |
 | `SAMAJH_REVIEW_MODEL` | `gemini-3.5-flash-lite` / `claude-haiku-5-5` | the review and answerability passes |
 | `SAMAJH_EFFORT` | `high` | adaptation and items effort (`low`, `medium`, `high`) |
-| `SAMAJH_MAX_CONCURRENCY` | `4` | parallel section calls |
+| `SAMAJH_MAX_CONCURRENCY` | `1` on gemini, `4` on anthropic | parallel section calls; the Gemini free tier allows 5 requests a minute per model |
 | `SAMAJH_MAX_SECTIONS` | `12` | section budget per chapter |
 | `SAMAJH_SKIP_REVIEW` | `false` | skip the second-model pass |
 | `SAMAJH_USD_TO_INR` | `85` | for the cost estimate shown per lesson |

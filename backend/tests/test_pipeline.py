@@ -157,3 +157,34 @@ async def test_item_a_second_reader_answers_differently_is_flagged(tmp_path):
     assert len(flagged) == len(result.sections), "one per section"
     assert all(it.answerability == "ok" for it in result.items if it not in flagged)
     assert result.stats.items_flagged == len(flagged)
+
+
+class CountsInFlight(MockProvider):
+    """Counts how many structured calls overlap, to check that every stage honours max_concurrency."""
+
+    def __init__(self):
+        super().__init__()
+        self.in_flight = 0
+        self.peak = 0
+
+    async def structured(self, *, schema, **kw):
+        self.in_flight += 1
+        self.peak = max(self.peak, self.in_flight)
+        try:
+            await asyncio.sleep(0.02)  # long enough for an unguarded gather to overlap
+            return await super().structured(schema=schema, **kw)
+        finally:
+            self.in_flight -= 1
+
+
+@pytest.mark.asyncio
+async def test_every_stage_respects_max_concurrency(tmp_path):
+    settings = replace(get_settings(), db_path=tmp_path / "c.db", max_concurrency=1)
+    store = Store(settings.db_path)
+    await store.init()
+    pack = LessonPack(id="t4", title="Motion", language="hi", created_at="2026-01-01T00:00:00Z", source_text=(SAMPLE_DIR / "motion.en.txt").read_text(encoding="utf-8"))
+    await store.save_lesson(pack)
+    provider = CountsInFlight()
+    result = await run_pipeline("t4", store, settings, provider=provider, glossary=Glossary.load(), review_provider=provider)
+    assert result.status == "ready" and len(result.sections) > 1
+    assert provider.peak == 1, "the Gemini free tier allows 5 calls a minute per model; a stage that ignores the limit gets 429s"

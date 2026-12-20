@@ -122,7 +122,7 @@ def get_settings() -> Settings:
         review_model=_model_for(provider, os.environ.get("SAMAJH_REVIEW_MODEL"), review_default),
         effort=effort,
         db_path=db_path,
-        max_concurrency=int(os.environ.get("SAMAJH_MAX_CONCURRENCY") or 4),
+        max_concurrency=int(os.environ.get("SAMAJH_MAX_CONCURRENCY") or (1 if provider == "gemini" else 4)),  # Gemini free tier: 5 requests a minute per model
         max_sections=int(os.environ.get("SAMAJH_MAX_SECTIONS") or 12),
         skip_review=_env_bool("SAMAJH_SKIP_REVIEW", False),
         usd_to_inr=float(os.environ.get("SAMAJH_USD_TO_INR") or 85),
