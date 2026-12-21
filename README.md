@@ -50,7 +50,7 @@ A student who finished Class 10 in a Hindi-medium school and is now in a Class 1
 
 **Pilot runner.** Participant code, arm (Samajh or original English), section, timed reading, then teacher-written items pasted as text. Answers are events with the arm recorded; `scripts/pilot_report.py` does the paired analysis.
 
-**Offline on a phone, and without a server at all.** No framework, no build step. The shell is cached by a service worker, ready chapters and learner state live in IndexedDB, answers queue on the device and sync when a connection returns. A ready chapter can be shared as one pack file (WhatsApp, Bluetooth, a USB stick) and imported on a device that has never seen the server; reading, the check and the progress map work there, and answers are kept on the device. Rung 1 is read aloud with a Hindi voice for the Hindi and an English voice for the English terms.
+**Offline on a phone, and without a server at all.** No framework, no build step; the interface is a small token-based stylesheet with self-hosted fonts (Bricolage Grotesque, Inter, Mukta for Devanagari) and inlined Lucide icons. The shell is cached by a service worker, ready chapters and learner state live in IndexedDB, answers queue on the device and sync when a connection returns. A ready chapter can be shared as one pack file (WhatsApp, Bluetooth, a USB stick) and imported on a device that has never seen the server; reading, the check and the progress map work there, and answers are kept on the device. Rung 1 is read aloud with a Hindi voice for the Hindi and an English voice for the English terms.
 
 ## Quick start
 
@@ -139,9 +139,9 @@ backend/app/
 backend/glossary/        hi.csv (140 terms with sources), hi.approved.csv once a teacher approves a term, README
 backend/sample_data/     two original sample chapters, the hand-authored reference pack
 backend/tests/           pytest, fully offline with the mock provider
-frontend/                PWA: js/ (app, session, reader, check, learner, placement, progress, pilot, pack, ask, teacher, events, store, api, i18n, speech), css/, sw.js
+frontend/                PWA: js/ (app, session, reader, check, learner, placement, progress, pilot, pack, ask, teacher, events, store, api, i18n, speech, icons), css/, fonts/ (self-hosted, OFL), sw.js
 frontend/tests/          node --test: learner loop, retests, pack files, speech runs, span highlighting
-scripts/                 build_sample_pack.py, pilot_report.py, eval_fidelity.py, eval_pipeline.py, gemini_models.py, screenshot.mjs
+scripts/                 build_sample_pack.py, pilot_report.py, eval_fidelity.py, eval_pipeline.py, gemini_models.py, fetch_fonts.py, screenshot.mjs
 results/                 pipeline evaluation files written by eval_pipeline.py (none from a real model yet)
 docs/                    architecture, evaluation plan, responsible AI, screenshots
 submissions/             Round 1 text and PDF, Round 2 blueprint and kit

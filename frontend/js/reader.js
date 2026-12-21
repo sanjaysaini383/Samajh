@@ -136,9 +136,13 @@ function toast(msg) { document.dispatchEvent(new CustomEvent('samajh:toast', { d
 
 export function renderParagraph(p, { onAsk } = {}) {
   const wrap = el('article', { class: 'pwrap', id: `para-${p.id}` });
+  let drawn = false;
   const draw = () => {
     const rung = session.rungOf(p.id);
     const text = rungText(p, rung);
+    const body = text ? renderText(text, p, rung) : el('p', { class: 'para pending' }, t('section_pending'));
+    if (drawn) body.classList.add('swap'); // a rung change eases the new text in; the first draw does not
+    drawn = true;
     wrap.replaceChildren(...[
       el('div', { class: 'phead' },
         el('span', { class: 'pid' }, p.id),
@@ -148,7 +152,7 @@ export function renderParagraph(p, { onAsk } = {}) {
               title: t(`rung_${r}_long`), onclick: async () => { await session.setRung(p.id, r, { manual: true }); draw(); } }, `R${r}`))),
           el('span', { class: 'rung-name' }, t(`rung_${rung}_name`))),
         el('div', { class: 'markers' }, markers(p))),
-      text ? renderText(text, p, rung) : el('p', { class: 'para pending' }, t('section_pending')),
+      body,
       rung === 1 ? flagList(p) : null,
       failureList(p),
       ...chips(p, rung),

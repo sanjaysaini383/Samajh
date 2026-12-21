@@ -24,6 +24,51 @@ const toastEl = document.getElementById('toast');
 let config = null;
 let pollTimer = null;
 let toastTimer = null;
+let demoTimer = null;
+
+/* The home demo card shows one real paragraph of the sample chapter at its three rungs. The text is
+   the verbatim output stored in the sample pack (P4, "Writing chemical equations"), trimmed to five
+   sentences; the equation is the masked span that every rung must keep unchanged. */
+const DEMO = {
+  pid: 'P4',
+  rungs: {
+    3: ['Using chemical formulae instead of names makes the equation shorter still: ', { k: 'Mg + O2 → MgO' }, '. The arrow is read as "gives". Count the atoms on each side. There are two oxygen atoms on the left but only one on the right. This equation is not balanced.'],
+    2: ['Using chemical formulae instead of names makes the equation even shorter: ', { k: 'Mg + O2 → MgO' }, '. The arrow means "gives". Count the atoms on each side. There are two oxygen atoms on the left, but only one on the right. This equation is not balanced.'],
+    1: ['नामों के बजाय chemical formulae (रासायनिक सूत्र) का उपयोग करने से समीकरण और भी छोटा हो जाता है: ', { k: 'Mg + O2 → MgO' }, '। तीर को "देता है" पढ़ा जाता है। दोनों तरफ के atoms (परमाणु) की गिनती करें। बाईं ओर दो ऑक्सीजन परमाणु हैं लेकिन दाईं ओर केवल एक है। यह समीकरण संतुलित नहीं है।'],
+  },
+};
+
+function demoCard() {
+  const reduced = matchMedia('(prefers-reduced-motion: reduce)').matches;
+  let rung = 1;
+  let auto = !reduced;
+  const card = el('div', { class: `demo${auto ? ' auto' : ''}`, 'aria-label': t('demo_label') });
+  const seg = el('div', { class: 'seg', role: 'tablist', 'aria-label': t('rung_short') });
+  const body = el('div', { class: 'demo-body', 'aria-live': 'polite' });
+  const draw = (animate) => {
+    seg.replaceChildren(...[1, 2, 3].map((r) => el('button', { type: 'button', role: 'tab', 'aria-selected': String(r === rung), title: t(`rung_${r}_long`), onclick: () => { stop(); rung = r; draw(true); } }, `R${r}`)));
+    const p = el('p', { class: `para rung-${rung}`, lang: rung === 1 ? 'hi' : 'en' }, ...DEMO.rungs[rung].map((s) => (typeof s === 'string' ? s : el('span', { class: 'k' }, s.k))));
+    const block = el('div', {}, el('div', { class: 'demo-rung' }, `R${rung} · ${t(`rung_${rung}_name`)}`), p);
+    if (animate) block.classList.add('swap');
+    body.replaceChildren(block);
+  };
+  const stop = () => { auto = false; card.classList.remove('auto'); clearInterval(demoTimer); demoTimer = null; };
+  const tick = () => { rung = rung === 3 ? 1 : rung + 1; draw(true); };
+  const pause = () => { if (auto) { clearInterval(demoTimer); demoTimer = null; card.classList.remove('auto'); } };
+  const resume = () => { if (auto && !demoTimer) { card.classList.add('auto'); demoTimer = setInterval(tick, 4200); } };
+  card.addEventListener('mouseenter', pause);
+  card.addEventListener('mouseleave', resume);
+  card.addEventListener('focusin', pause);
+  card.addEventListener('focusout', (e) => { if (!card.contains(e.relatedTarget)) resume(); });
+  card.append(
+    el('div', { class: 'demo-head' }, el('span', { class: 'lab' }, `${t('demo_label')} · ${DEMO.pid}`), seg),
+    el('div', { class: 'demo-bar', 'aria-hidden': 'true' }, el('span')),
+    body,
+    el('div', { class: 'demo-foot' }, icon('check'), el('span', {}, t('demo_note'))));
+  draw(false);
+  if (auto) demoTimer = setInterval(tick, 4200);
+  return card;
+}
 
 export function toast(msg, isError = false) {
   toastEl.replaceChildren(icon(isError ? 'alert' : 'check'), el('span', {}, msg));
@@ -63,6 +108,10 @@ function wireChrome() {
   document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && menu.open) { menu.open = false; menu.querySelector('summary').focus(); } });
   window.addEventListener('online', updateBanner);
   window.addEventListener('offline', updateBanner);
+  const bar = document.querySelector('.topbar');
+  const onScroll = () => bar.classList.toggle('scrolled', scrollY > 4);
+  window.addEventListener('scroll', onScroll, { passive: true });
+  onScroll();
 }
 
 function updateBanner() {
@@ -79,16 +128,24 @@ function skeleton(lines = 2) {
 async function renderHome() {
   stopPolling();
   main.replaceChildren();
-  main.className = 'container';
-  main.append(el('div', { class: 'page-head' },
-    el('h1', {}, t('start_title')),
-    el('p', { class: 'muted' }, t('start_intro')),
-    el('p', { class: 'small faint' }, ...[1, 2, 3].flatMap((n, i) => [i ? '  ·  ' : '', el('b', {}, `${n} `), t(`step_${n}`)]))));
+  main.className = 'home';
+
+  const form = el('form', { class: 'panel home-main prepare reveal', id: 'create-form', style: '--i: 1' });
+  const sampleCta = el('a', { class: 'btn btn-primary', href: '#/lesson/sample-chem-hi' }, t('hero_cta_sample'), icon('chevron-right'));
+  const ownCta = el('a', { class: 'btn btn-light', href: '#create-form', onclick: (e) => { e.preventDefault(); form.scrollIntoView({ behavior: 'smooth', block: 'start' }); const first = form.querySelector('select, textarea, input'); if (first) first.focus({ preventScroll: true }); } }, t('hero_cta_own'));
+  main.append(el('section', { class: 'hero', 'aria-labelledby': 'hero-h' },
+    el('div', { class: 'hero-inner' },
+      el('div', { class: 'reveal' },
+        el('p', { class: 'eyebrow' }, t('hero_eyebrow')),
+        el('h1', { id: 'hero-h', html: t('hero_title') }),
+        el('p', { class: 'hero-sub' }, t('hero_sub')),
+        el('div', { class: 'hero-cta' }, sampleCta, ownCta),
+        el('ol', { class: 'steps' }, [1, 2, 3].map((n) => el('li', {}, t(`step_${n}`))))),
+      el('div', { class: 'reveal', style: '--i: 2' }, demoCard()))));
 
   const grid = el('div', { class: 'home-grid' });
-  main.append(grid);
-
-  const form = el('form', { class: 'panel home-main', id: 'create-form' });
+  main.append(el('div', { class: 'container home-body' }, grid));
+  form.append(el('div', { class: 'panel-head' }, el('div', {}, el('h2', { id: 'prepare-h' }, t('start_title')), el('p', { class: 'small muted' }, t('start_intro')))));
   let mode = 'sample';
   const seg = el('div', { class: 'seg seg-block', role: 'group', 'aria-label': t('chapter_source') });
   const samplePanel = el('div', { class: 'stack' });
@@ -154,11 +211,14 @@ async function renderHome() {
 
   const side = el('div', { class: 'home-side' });
   grid.append(side);
-  const listPanel = el('section', { class: 'panel', 'aria-labelledby': 'chapters-h' }, el('div', { class: 'panel-head' }, el('h2', { id: 'chapters-h' }, t('my_lessons'))));
+  const listPanel = el('section', { class: 'panel reveal', style: '--i: 2', 'aria-labelledby': 'chapters-h' }, el('div', { class: 'panel-head' }, el('h2', { id: 'chapters-h' }, t('my_lessons'))));
   const list = el('div', { class: 'lesson-list' }, skeleton(3));
   listPanel.append(list);
   side.append(listPanel);
-  renderLessonList(list);
+  renderLessonList(list).then((lessons) => { // the hero opens the newest generated chapter when there is one
+    const ready = (lessons || []).find((l) => l.status === 'ready' && !l.is_sample && !l.device_only);
+    if (ready) sampleCta.href = `#/lesson/${ready.id}`;
+  });
 
   const importInput = el('input', { type: 'file', accept: '.json,application/json' });
   importInput.addEventListener('change', async () => {
@@ -171,13 +231,13 @@ async function renderHome() {
     } catch (err) { toast(`${t('import_failed')}: ${err.message}`, true); }
     importInput.value = '';
   });
-  side.append(el('section', { class: 'panel' },
+  side.append(el('section', { class: 'panel reveal', style: '--i: 3' },
     el('div', { class: 'panel-head' }, el('div', {}, el('h2', {}, t('import_pack')), el('p', { class: 'small muted' }, t('import_pack_help')))),
     el('label', { class: 'file' }, icon('download', 18), el('span', { class: 'file-name' }, t('import_pick')), importInput)));
 
   const tokenInput = el('input', { type: 'password', value: prefs.get('token', ''), autocomplete: 'off', id: 'token-input' });
   tokenInput.addEventListener('change', () => { prefs.set('token', tokenInput.value.trim()); toast(t('saved')); });
-  side.append(el('details', { class: 'panel' },
+  side.append(el('details', { class: 'panel reveal', style: '--i: 4' },
     el('summary', {}, el('span', {}, t('settings_title')), icon('chevron-down')),
     el('label', { class: 'field', for: 'token-input' }, el('span', {}, t('token_label')), tokenInput),
     el('p', { class: 'help' }, config && config.token_required ? t('token_required_help') : t('token_help')),
@@ -199,7 +259,7 @@ async function renderLessonList(container) {
   for (const p of devicePacks) { // packs that came in as a file exist only on this device
     if (!onServer.has(p.id)) lessons.push({ ...p, sections: p.sections.length, paragraphs: p.stats.paragraphs, items: p.items.length, needs_review: p.stats.needs_review, device_only: true });
   }
-  const rows = lessons.map((l) => el('div', { class: 'lesson-item' },
+  const rows = lessons.map((l, i) => el('div', { class: 'lesson-item reveal', style: `--i: ${Math.min(i, 8)}` },
     el('div', { class: 'lesson-main' },
       el('a', { href: `#/lesson/${l.id}`, class: 'lesson-title' }, l.title),
       el('div', { class: 'lesson-meta' },
@@ -219,6 +279,7 @@ async function renderLessonList(container) {
         } catch (err) { toast(err.message, true); }
       } }, icon('trash')))));
   container.replaceChildren(...(rows.length ? rows : [el('p', { class: 'empty' }, t('no_lessons'))]));
+  return lessons;
 }
 
 /* ------------------------------------------------------------------ lesson */
@@ -257,7 +318,7 @@ async function loadPack(id) {
   }
 }
 
-function stopPolling() { clearTimeout(pollTimer); pollTimer = null; stopSpeech(); }
+function stopPolling() { clearTimeout(pollTimer); pollTimer = null; clearInterval(demoTimer); demoTimer = null; stopSpeech(); }
 
 async function renderLesson(id, tabId = 'read', params = {}) {
   stopPolling();
@@ -283,7 +344,7 @@ async function renderLesson(id, tabId = 'read', params = {}) {
   const share = pack.status === 'ready' ? el('button', { class: 'btn btn-sm btn-ghost', type: 'button', title: t('export_pack_help'), onclick: async () => {
     try { const how = await exportPack(pack); if (how !== 'cancelled') toast(t(how === 'shared' ? 'pack_shared' : 'pack_downloaded')); } catch (err) { toast(err.message, true); }
   } }, icon('share'), t('export_pack')) : null;
-  const head = el('div', { class: 'lesson-head' },
+  const head = el('div', { class: 'lesson-head reveal' },
     el('a', { class: 'back', href: '#/' }, icon('arrow-left', 14), t('my_lessons')),
     el('div', { class: 'lesson-head-row' }, el('h1', {}, pack.title), share),
     el('div', { class: 'lesson-meta' },
