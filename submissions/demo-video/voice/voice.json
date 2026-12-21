@@ -1,0 +1,1645 @@
+{
+ "total": 112.356,
+ "lines": [
+  {
+   "id": "hook",
+   "text": "This is a science chapter, the way most textbooks in India are written. In English.",
+   "duration": 6.456,
+   "words": [
+    {
+     "text": "This",
+     "start": 0.1,
+     "end": 0.457125,
+     "abs": 0.1
+    },
+    {
+     "text": "is",
+     "start": 0.468291,
+     "end": 0.579916,
+     "abs": 0.468
+    },
+    {
+     "text": "a",
+     "start": 0.591083,
+     "end": 0.646874,
+     "abs": 0.591
+    },
+    {
+     "text": "science",
+     "start": 0.658041,
+     "end": 1.137957,
+     "abs": 0.658
+    },
+    {
+     "text": "chapter",
+     "start": 1.149125,
+     "end": 1.673666,
+     "abs": 1.149
+    },
+    {
+     "text": "the",
+     "start": 1.796416,
+     "end": 1.941499,
+     "abs": 1.796
+    },
+    {
+     "text": "way",
+     "start": 1.952666,
+     "end": 2.164707,
+     "abs": 1.953
+    },
+    {
+     "text": "most",
+     "start": 2.175875,
+     "end": 2.533,
+     "abs": 2.176
+    },
+    {
+     "text": "textbooks",
+     "start": 2.544208,
+     "end": 3.057583,
+     "abs": 2.544
+    },
+    {
+     "text": "in",
+     "start": 3.06875,
+     "end": 3.213833,
+     "abs": 3.069
+    },
+    {
+     "text": "India",
+     "start": 3.225,
+     "end": 3.626791,
+     "abs": 3.225
+    },
+    {
+     "text": "are",
+     "start": 3.637958,
+     "end": 3.794208,
+     "abs": 3.638
+    },
+    {
+     "text": "written",
+     "start": 3.805375,
+     "end": 4.184833,
+     "abs": 3.805
+    },
+    {
+     "text": "In",
+     "start": 4.949541,
+     "end": 5.161582,
+     "abs": 4.95
+    },
+    {
+     "text": "English",
+     "start": 5.17275,
+     "end": 5.686125,
+     "abs": 5.173
+    }
+   ],
+   "start": 0.0
+  },
+  {
+   "id": "tension",
+   "text": "For a Hindi-medium student, the science is not the problem. The English is. And a plain translation does not help, because the exam is still in English.",
+   "duration": 11.064,
+   "words": [
+    {
+     "text": "For",
+     "start": 0.1,
+     "end": 0.323208,
+     "abs": 6.856
+    },
+    {
+     "text": "a",
+     "start": 0.334375,
+     "end": 0.367875,
+     "abs": 7.09
+    },
+    {
+     "text": "Hindi-medium",
+     "start": 0.379,
+     "end": 1.048625,
+     "abs": 7.135
+    },
+    {
+     "text": "student",
+     "start": 1.059833,
+     "end": 1.584374,
+     "abs": 7.816
+    },
+    {
+     "text": "the",
+     "start": 1.718291,
+     "end": 1.841041,
+     "abs": 8.474
+    },
+    {
+     "text": "science",
+     "start": 1.85225,
+     "end": 2.309833,
+     "abs": 8.608
+    },
+    {
+     "text": "is",
+     "start": 2.321,
+     "end": 2.47725,
+     "abs": 9.077
+    },
+    {
+     "text": "not",
+     "start": 2.488375,
+     "end": 2.72275,
+     "abs": 9.244
+    },
+    {
+     "text": "the",
+     "start": 2.733916,
+     "end": 2.845541,
+     "abs": 9.49
+    },
+    {
+     "text": "problem",
+     "start": 2.856708,
+     "end": 3.347791,
+     "abs": 9.613
+    },
+    {
+     "text": "The",
+     "start": 4.1125,
+     "end": 4.380375,
+     "abs": 10.869
+    },
+    {
+     "text": "English",
+     "start": 4.3915,
+     "end": 4.782125,
+     "abs": 11.148
+    },
+    {
+     "text": "is",
+     "start": 4.793291,
+     "end": 5.105791,
+     "abs": 11.549
+    },
+    {
+     "text": "And",
+     "start": 5.86475,
+     "end": 6.099125,
+     "abs": 12.621
+    },
+    {
+     "text": "a",
+     "start": 6.11025,
+     "end": 6.154875,
+     "abs": 12.866
+    },
+    {
+     "text": "plain",
+     "start": 6.166083,
+     "end": 6.489749,
+     "abs": 12.922
+    },
+    {
+     "text": "translation",
+     "start": 6.500875,
+     "end": 7.192833,
+     "abs": 13.257
+    },
+    {
+     "text": "does",
+     "start": 7.204,
+     "end": 7.427208,
+     "abs": 13.96
+    },
+    {
+     "text": "not",
+     "start": 7.438375,
+     "end": 7.67275,
+     "abs": 14.194
+    },
+    {
+     "text": "help",
+     "start": 7.683916,
+     "end": 8.029916,
+     "abs": 14.44
+    },
+    {
+     "text": "because",
+     "start": 8.308916,
+     "end": 8.677207,
+     "abs": 15.065
+    },
+    {
+     "text": "the",
+     "start": 8.688375,
+     "end": 8.811125,
+     "abs": 15.444
+    },
+    {
+     "text": "exam",
+     "start": 8.822333,
+     "end": 9.224124,
+     "abs": 15.578
+    },
+    {
+     "text": "is",
+     "start": 9.23525,
+     "end": 9.335708,
+     "abs": 15.991
+    },
+    {
+     "text": "still",
+     "start": 9.346875,
+     "end": 9.637041,
+     "abs": 16.103
+    },
+    {
+     "text": "in",
+     "start": 9.648208,
+     "end": 9.793291,
+     "abs": 16.404
+    },
+    {
+     "text": "English",
+     "start": 9.804458,
+     "end": 10.284374,
+     "abs": 16.56
+    }
+   ],
+   "start": 6.756
+  },
+  {
+   "id": "reveal",
+   "text": "Samajh gives every paragraph three rungs: a Hindi explanation that keeps the English terms, simplified English, and the original. You climb one rung at a time.",
+   "duration": 11.112,
+   "words": [
+    {
+     "text": "Samajh",
+     "start": 0.1,
+     "end": 0.591083,
+     "abs": 18.22
+    },
+    {
+     "text": "gives",
+     "start": 0.60225,
+     "end": 0.937083,
+     "abs": 18.722
+    },
+    {
+     "text": "every",
+     "start": 0.948208,
+     "end": 1.249541,
+     "abs": 19.068
+    },
+    {
+     "text": "paragraph",
+     "start": 1.260708,
+     "end": 1.829916,
+     "abs": 19.381
+    },
+    {
+     "text": "three",
+     "start": 1.841083,
+     "end": 2.086624,
+     "abs": 19.961
+    },
+    {
+     "text": "rungs",
+     "start": 2.09775,
+     "end": 2.533,
+     "abs": 20.218
+    },
+    {
+     "text": "a",
+     "start": 2.72275,
+     "end": 2.823208,
+     "abs": 20.843
+    },
+    {
+     "text": "Hindi",
+     "start": 2.834375,
+     "end": 3.202666,
+     "abs": 20.954
+    },
+    {
+     "text": "explanation",
+     "start": 3.213833,
+     "end": 3.872333,
+     "abs": 21.334
+    },
+    {
+     "text": "that",
+     "start": 3.8835,
+     "end": 4.050916,
+     "abs": 22.004
+    },
+    {
+     "text": "keeps",
+     "start": 4.062041,
+     "end": 4.396874,
+     "abs": 22.182
+    },
+    {
+     "text": "the",
+     "start": 4.408041,
+     "end": 4.553124,
+     "abs": 22.528
+    },
+    {
+     "text": "English",
+     "start": 4.564291,
+     "end": 4.943749,
+     "abs": 22.684
+    },
+    {
+     "text": "terms",
+     "start": 4.954916,
+     "end": 5.379041,
+     "abs": 23.075
+    },
+    {
+     "text": "simplified",
+     "start": 5.60225,
+     "end": 6.305375,
+     "abs": 23.722
+    },
+    {
+     "text": "English",
+     "start": 6.3165,
+     "end": 6.762916,
+     "abs": 24.437
+    },
+    {
+     "text": "and",
+     "start": 6.874541,
+     "end": 7.108916,
+     "abs": 24.995
+    },
+    {
+     "text": "the",
+     "start": 7.120083,
+     "end": 7.231708,
+     "abs": 25.24
+    },
+    {
+     "text": "original",
+     "start": 7.242875,
+     "end": 7.812083,
+     "abs": 25.363
+    },
+    {
+     "text": "You",
+     "start": 8.565625,
+     "end": 8.755375,
+     "abs": 26.686
+    },
+    {
+     "text": "climb",
+     "start": 8.7665,
+     "end": 9.145958,
+     "abs": 26.887
+    },
+    {
+     "text": "one",
+     "start": 9.157125,
+     "end": 9.425,
+     "abs": 27.277
+    },
+    {
+     "text": "rung",
+     "start": 9.436166,
+     "end": 9.737499,
+     "abs": 27.556
+    },
+    {
+     "text": "at",
+     "start": 9.748666,
+     "end": 9.871416,
+     "abs": 27.869
+    },
+    {
+     "text": "a",
+     "start": 9.882583,
+     "end": 9.927208,
+     "abs": 28.003
+    },
+    {
+     "text": "time",
+     "start": 9.938375,
+     "end": 10.329,
+     "abs": 28.058
+    }
+   ],
+   "start": 18.12
+  },
+  {
+   "id": "reader",
+   "text": "The reader opens at your rung. Equations are copied through exactly, never retranslated, and every exam term is underlined with its Hindi beside it.",
+   "duration": 10.2,
+   "words": [
+    {
+     "text": "The",
+     "start": 0.1,
+     "end": 0.267416,
+     "abs": 29.632
+    },
+    {
+     "text": "reader",
+     "start": 0.278583,
+     "end": 0.669208,
+     "abs": 29.811
+    },
+    {
+     "text": "opens",
+     "start": 0.680375,
+     "end": 1.048666,
+     "abs": 30.212
+    },
+    {
+     "text": "at",
+     "start": 1.059833,
+     "end": 1.227249,
+     "abs": 30.592
+    },
+    {
+     "text": "your",
+     "start": 1.238375,
+     "end": 1.383458,
+     "abs": 30.77
+    },
+    {
+     "text": "rung",
+     "start": 1.394625,
+     "end": 1.75175,
+     "abs": 30.927
+    },
+    {
+     "text": "Equations",
+     "start": 2.5165,
+     "end": 3.1415,
+     "abs": 32.048
+    },
+    {
+     "text": "are",
+     "start": 3.152666,
+     "end": 3.253124,
+     "abs": 32.685
+    },
+    {
+     "text": "copied",
+     "start": 3.264291,
+     "end": 3.632582,
+     "abs": 32.796
+    },
+    {
+     "text": "through",
+     "start": 3.64375,
+     "end": 3.889291,
+     "abs": 33.176
+    },
+    {
+     "text": "exactly",
+     "start": 3.900458,
+     "end": 4.570083,
+     "abs": 33.432
+    },
+    {
+     "text": "never",
+     "start": 4.759833,
+     "end": 5.083499,
+     "abs": 34.292
+    },
+    {
+     "text": "retranslated",
+     "start": 5.094625,
+     "end": 5.954,
+     "abs": 34.627
+    },
+    {
+     "text": "and",
+     "start": 6.076791,
+     "end": 6.333499,
+     "abs": 35.609
+    },
+    {
+     "text": "every",
+     "start": 6.344625,
+     "end": 6.690625,
+     "abs": 35.877
+    },
+    {
+     "text": "exam",
+     "start": 6.701791,
+     "end": 7.081249,
+     "abs": 36.234
+    },
+    {
+     "text": "term",
+     "start": 7.092416,
+     "end": 7.382582,
+     "abs": 36.624
+    },
+    {
+     "text": "is",
+     "start": 7.39375,
+     "end": 7.55,
+     "abs": 36.926
+    },
+    {
+     "text": "underlined",
+     "start": 7.561166,
+     "end": 8.085707,
+     "abs": 37.093
+    },
+    {
+     "text": "with",
+     "start": 8.096875,
+     "end": 8.230791,
+     "abs": 37.629
+    },
+    {
+     "text": "its",
+     "start": 8.241958,
+     "end": 8.398208,
+     "abs": 37.774
+    },
+    {
+     "text": "Hindi",
+     "start": 8.409375,
+     "end": 8.721875,
+     "abs": 37.941
+    },
+    {
+     "text": "beside",
+     "start": 8.733041,
+     "end": 9.145999,
+     "abs": 38.265
+    },
+    {
+     "text": "it",
+     "start": 9.157125,
+     "end": 9.413833,
+     "abs": 38.689
+    }
+   ],
+   "start": 29.532
+  },
+  {
+   "id": "check",
+   "text": "Then the check, in English, because the exam is. Miss one, and the same question comes back in Hindi. Get that right, and the idea was there: a language gap, not a concept gap. Miss it in Hindi too, and it shows you rung one of that paragraph.",
+   "duration": 17.736,
+   "words": [
+    {
+     "text": "Then",
+     "start": 0.1,
+     "end": 0.4125,
+     "abs": 40.132
+    },
+    {
+     "text": "the",
+     "start": 0.423666,
+     "end": 0.512957,
+     "abs": 40.456
+    },
+    {
+     "text": "check",
+     "start": 0.524125,
+     "end": 0.903583,
+     "abs": 40.556
+    },
+    {
+     "text": "in",
+     "start": 1.004,
+     "end": 1.16025,
+     "abs": 41.036
+    },
+    {
+     "text": "English",
+     "start": 1.171416,
+     "end": 1.640166,
+     "abs": 41.203
+    },
+    {
+     "text": "because",
+     "start": 1.762958,
+     "end": 2.175916,
+     "abs": 41.795
+    },
+    {
+     "text": "the",
+     "start": 2.187041,
+     "end": 2.320957,
+     "abs": 42.219
+    },
+    {
+     "text": "exam",
+     "start": 2.332125,
+     "end": 2.733916,
+     "abs": 42.364
+    },
+    {
+     "text": "is",
+     "start": 2.745083,
+     "end": 3.057583,
+     "abs": 42.777
+    },
+    {
+     "text": "Miss",
+     "start": 3.822333,
+     "end": 4.157166,
+     "abs": 43.854
+    },
+    {
+     "text": "one",
+     "start": 4.168291,
+     "end": 4.525416,
+     "abs": 44.2
+    },
+    {
+     "text": "and",
+     "start": 4.648208,
+     "end": 4.837958,
+     "abs": 44.68
+    },
+    {
+     "text": "the",
+     "start": 4.849125,
+     "end": 4.92725,
+     "abs": 44.881
+    },
+    {
+     "text": "same",
+     "start": 4.938375,
+     "end": 5.250875,
+     "abs": 44.97
+    },
+    {
+     "text": "question",
+     "start": 5.262041,
+     "end": 5.674999,
+     "abs": 45.294
+    },
+    {
+     "text": "comes",
+     "start": 5.686166,
+     "end": 5.987499,
+     "abs": 45.718
+    },
+    {
+     "text": "back",
+     "start": 5.998666,
+     "end": 6.311166,
+     "abs": 46.031
+    },
+    {
+     "text": "in",
+     "start": 6.322333,
+     "end": 6.422791,
+     "abs": 46.354
+    },
+    {
+     "text": "Hindi",
+     "start": 6.433916,
+     "end": 6.891499,
+     "abs": 46.466
+    },
+    {
+     "text": "Get",
+     "start": 7.67275,
+     "end": 7.996416,
+     "abs": 47.705
+    },
+    {
+     "text": "that",
+     "start": 8.007583,
+     "end": 8.241958,
+     "abs": 48.04
+    },
+    {
+     "text": "right",
+     "start": 8.253125,
+     "end": 8.621416,
+     "abs": 48.285
+    },
+    {
+     "text": "and",
+     "start": 8.755375,
+     "end": 8.945125,
+     "abs": 48.787
+    },
+    {
+     "text": "the",
+     "start": 8.95625,
+     "end": 9.067875,
+     "abs": 48.988
+    },
+    {
+     "text": "idea",
+     "start": 9.079,
+     "end": 9.447291,
+     "abs": 49.111
+    },
+    {
+     "text": "was",
+     "start": 9.4585,
+     "end": 9.659375,
+     "abs": 49.49
+    },
+    {
+     "text": "there",
+     "start": 9.670541,
+     "end": 9.983041,
+     "abs": 49.703
+    },
+    {
+     "text": "a",
+     "start": 10.183916,
+     "end": 10.284374,
+     "abs": 50.216
+    },
+    {
+     "text": "language",
+     "start": 10.295541,
+     "end": 10.797791,
+     "abs": 50.328
+    },
+    {
+     "text": "gap",
+     "start": 10.808916,
+     "end": 11.143749,
+     "abs": 50.841
+    },
+    {
+     "text": "not",
+     "start": 11.311166,
+     "end": 11.590166,
+     "abs": 51.343
+    },
+    {
+     "text": "a",
+     "start": 11.601333,
+     "end": 11.645958,
+     "abs": 51.633
+    },
+    {
+     "text": "concept",
+     "start": 11.657125,
+     "end": 12.148208,
+     "abs": 51.689
+    },
+    {
+     "text": "gap",
+     "start": 12.159375,
+     "end": 12.527666,
+     "abs": 52.191
+    },
+    {
+     "text": "Miss",
+     "start": 13.29775,
+     "end": 13.621416,
+     "abs": 53.33
+    },
+    {
+     "text": "it",
+     "start": 13.632583,
+     "end": 13.744208,
+     "abs": 53.665
+    },
+    {
+     "text": "in",
+     "start": 13.755375,
+     "end": 13.844666,
+     "abs": 53.787
+    },
+    {
+     "text": "Hindi",
+     "start": 13.855791,
+     "end": 14.212916,
+     "abs": 53.888
+    },
+    {
+     "text": "too",
+     "start": 14.224125,
+     "end": 14.547791,
+     "abs": 54.256
+    },
+    {
+     "text": "and",
+     "start": 14.681708,
+     "end": 14.871458,
+     "abs": 54.714
+    },
+    {
+     "text": "it",
+     "start": 14.882583,
+     "end": 14.971874,
+     "abs": 54.915
+    },
+    {
+     "text": "shows",
+     "start": 14.983041,
+     "end": 15.317874,
+     "abs": 55.015
+    },
+    {
+     "text": "you",
+     "start": 15.329,
+     "end": 15.418291,
+     "abs": 55.361
+    },
+    {
+     "text": "rung",
+     "start": 15.429458,
+     "end": 15.697333,
+     "abs": 55.461
+    },
+    {
+     "text": "one",
+     "start": 15.7085,
+     "end": 15.875916,
+     "abs": 55.74
+    },
+    {
+     "text": "of",
+     "start": 15.887041,
+     "end": 15.987499,
+     "abs": 55.919
+    },
+    {
+     "text": "that",
+     "start": 15.998666,
+     "end": 16.199541,
+     "abs": 56.031
+    },
+    {
+     "text": "paragraph",
+     "start": 16.210708,
+     "end": 16.947333,
+     "abs": 56.243
+    }
+   ],
+   "start": 40.032
+  },
+  {
+   "id": "progress",
+   "text": "The progress map keeps your rung on every paragraph, and what the check found there.",
+   "duration": 5.52,
+   "words": [
+    {
+     "text": "The",
+     "start": 0.1,
+     "end": 0.267416,
+     "abs": 58.168
+    },
+    {
+     "text": "progress",
+     "start": 0.278583,
+     "end": 0.758499,
+     "abs": 58.347
+    },
+    {
+     "text": "map",
+     "start": 0.769625,
+     "end": 1.026333,
+     "abs": 58.838
+    },
+    {
+     "text": "keeps",
+     "start": 1.0375,
+     "end": 1.338833,
+     "abs": 59.105
+    },
+    {
+     "text": "your",
+     "start": 1.35,
+     "end": 1.50625,
+     "abs": 59.418
+    },
+    {
+     "text": "rung",
+     "start": 1.517416,
+     "end": 1.796416,
+     "abs": 59.585
+    },
+    {
+     "text": "on",
+     "start": 1.807583,
+     "end": 2.019624,
+     "abs": 59.876
+    },
+    {
+     "text": "every",
+     "start": 2.030791,
+     "end": 2.354457,
+     "abs": 60.099
+    },
+    {
+     "text": "paragraph",
+     "start": 2.365625,
+     "end": 3.046416,
+     "abs": 60.434
+    },
+    {
+     "text": "and",
+     "start": 3.213833,
+     "end": 3.459374,
+     "abs": 61.282
+    },
+    {
+     "text": "what",
+     "start": 3.470541,
+     "end": 3.682582,
+     "abs": 61.539
+    },
+    {
+     "text": "the",
+     "start": 3.69375,
+     "end": 3.794208,
+     "abs": 61.762
+    },
+    {
+     "text": "check",
+     "start": 3.805375,
+     "end": 4.062083,
+     "abs": 61.873
+    },
+    {
+     "text": "found",
+     "start": 4.073208,
+     "end": 4.408041,
+     "abs": 62.141
+    },
+    {
+     "text": "there",
+     "start": 4.419208,
+     "end": 4.731708,
+     "abs": 62.487
+    }
+   ],
+   "start": 58.068
+  },
+  {
+   "id": "teacher",
+   "text": "Nothing ships unchecked. A second model flags any question it cannot answer from its paragraph. Teachers compare each rung with the original, record a verdict, and their corrections replace the text. Terms come from a curated list; a model's own term stays unofficial until a teacher approves it.",
+   "duration": 20.4,
+   "words": [
+    {
+     "text": "Nothing",
+     "start": 0.1,
+     "end": 0.53525,
+     "abs": 63.988
+    },
+    {
+     "text": "ships",
+     "start": 0.546416,
+     "end": 0.858916,
+     "abs": 64.434
+    },
+    {
+     "text": "unchecked",
+     "start": 0.870083,
+     "end": 1.416958,
+     "abs": 64.758
+    },
+    {
+     "text": "A",
+     "start": 2.192875,
+     "end": 2.337958,
+     "abs": 66.081
+    },
+    {
+     "text": "second",
+     "start": 2.349125,
+     "end": 2.728583,
+     "abs": 66.237
+    },
+    {
+     "text": "model",
+     "start": 2.73975,
+     "end": 3.074583,
+     "abs": 66.628
+    },
+    {
+     "text": "flags",
+     "start": 3.085708,
+     "end": 3.565624,
+     "abs": 66.974
+    },
+    {
+     "text": "any",
+     "start": 3.576791,
+     "end": 3.811166,
+     "abs": 67.465
+    },
+    {
+     "text": "question",
+     "start": 3.822333,
+     "end": 4.268749,
+     "abs": 67.71
+    },
+    {
+     "text": "it",
+     "start": 4.279916,
+     "end": 4.402666,
+     "abs": 68.168
+    },
+    {
+     "text": "cannot",
+     "start": 4.413833,
+     "end": 4.815624,
+     "abs": 68.302
+    },
+    {
+     "text": "answer",
+     "start": 4.826791,
+     "end": 5.273207,
+     "abs": 68.715
+    },
+    {
+     "text": "from",
+     "start": 5.284375,
+     "end": 5.541083,
+     "abs": 69.172
+    },
+    {
+     "text": "its",
+     "start": 5.55225,
+     "end": 5.730833,
+     "abs": 69.44
+    },
+    {
+     "text": "paragraph",
+     "start": 5.741958,
+     "end": 6.456249,
+     "abs": 69.63
+    },
+    {
+     "text": "Teachers",
+     "start": 7.226333,
+     "end": 7.773208,
+     "abs": 71.114
+    },
+    {
+     "text": "compare",
+     "start": 7.784375,
+     "end": 8.29775,
+     "abs": 71.672
+    },
+    {
+     "text": "each",
+     "start": 8.308916,
+     "end": 8.565624,
+     "abs": 72.197
+    },
+    {
+     "text": "rung",
+     "start": 8.576791,
+     "end": 8.878124,
+     "abs": 72.465
+    },
+    {
+     "text": "with",
+     "start": 8.889291,
+     "end": 9.012041,
+     "abs": 72.777
+    },
+    {
+     "text": "the",
+     "start": 9.023208,
+     "end": 9.123666,
+     "abs": 72.911
+    },
+    {
+     "text": "original",
+     "start": 9.134833,
+     "end": 9.704041,
+     "abs": 73.023
+    },
+    {
+     "text": "record",
+     "start": 9.804458,
+     "end": 10.217416,
+     "abs": 73.692
+    },
+    {
+     "text": "a",
+     "start": 10.228583,
+     "end": 10.306708,
+     "abs": 74.117
+    },
+    {
+     "text": "verdict",
+     "start": 10.317875,
+     "end": 10.820125,
+     "abs": 74.206
+    },
+    {
+     "text": "and",
+     "start": 10.942875,
+     "end": 11.166083,
+     "abs": 74.831
+    },
+    {
+     "text": "their",
+     "start": 11.17725,
+     "end": 11.344666,
+     "abs": 75.065
+    },
+    {
+     "text": "corrections",
+     "start": 11.355791,
+     "end": 11.913832,
+     "abs": 75.244
+    },
+    {
+     "text": "replace",
+     "start": 11.925,
+     "end": 12.382583,
+     "abs": 75.813
+    },
+    {
+     "text": "the",
+     "start": 12.39375,
+     "end": 12.483041,
+     "abs": 76.282
+    },
+    {
+     "text": "text",
+     "start": 12.494208,
+     "end": 12.974124,
+     "abs": 76.382
+    },
+    {
+     "text": "Terms",
+     "start": 13.744208,
+     "end": 14.134833,
+     "abs": 77.632
+    },
+    {
+     "text": "come",
+     "start": 14.146,
+     "end": 14.391541,
+     "abs": 78.034
+    },
+    {
+     "text": "from",
+     "start": 14.402666,
+     "end": 14.625874,
+     "abs": 78.291
+    },
+    {
+     "text": "a",
+     "start": 14.637041,
+     "end": 14.692832,
+     "abs": 78.525
+    },
+    {
+     "text": "curated",
+     "start": 14.704,
+     "end": 15.239708,
+     "abs": 78.592
+    },
+    {
+     "text": "list",
+     "start": 15.250875,
+     "end": 15.619166,
+     "abs": 79.139
+    },
+    {
+     "text": "a",
+     "start": 15.808916,
+     "end": 15.898207,
+     "abs": 79.697
+    },
+    {
+     "text": "model's",
+     "start": 15.909375,
+     "end": 16.42275,
+     "abs": 79.797
+    },
+    {
+     "text": "own",
+     "start": 16.433916,
+     "end": 16.645957,
+     "abs": 80.322
+    },
+    {
+     "text": "term",
+     "start": 16.657125,
+     "end": 16.936125,
+     "abs": 80.545
+    },
+    {
+     "text": "stays",
+     "start": 16.947333,
+     "end": 17.371458,
+     "abs": 80.835
+    },
+    {
+     "text": "unofficial",
+     "start": 17.382583,
+     "end": 18.018749,
+     "abs": 81.271
+    },
+    {
+     "text": "until",
+     "start": 18.029916,
+     "end": 18.387041,
+     "abs": 81.918
+    },
+    {
+     "text": "a",
+     "start": 18.398208,
+     "end": 18.453999,
+     "abs": 82.286
+    },
+    {
+     "text": "teacher",
+     "start": 18.465166,
+     "end": 18.933916,
+     "abs": 82.353
+    },
+    {
+     "text": "approves",
+     "start": 18.945083,
+     "end": 19.335708,
+     "abs": 82.833
+    },
+    {
+     "text": "it",
+     "start": 19.346875,
+     "end": 19.61475,
+     "abs": 83.235
+    }
+   ],
+   "start": 63.88799999999999
+  },
+  {
+   "id": "offline",
+   "text": "It works offline on a phone. A ready chapter exports as one pack file you can send on WhatsApp.",
+   "duration": 7.152,
+   "words": [
+    {
+     "text": "It",
+     "start": 0.1,
+     "end": 0.300875,
+     "abs": 84.688
+    },
+    {
+     "text": "works",
+     "start": 0.312041,
+     "end": 0.669166,
+     "abs": 84.9
+    },
+    {
+     "text": "offline",
+     "start": 0.680375,
+     "end": 1.171458,
+     "abs": 85.268
+    },
+    {
+     "text": "on",
+     "start": 1.182583,
+     "end": 1.327666,
+     "abs": 85.771
+    },
+    {
+     "text": "a",
+     "start": 1.338833,
+     "end": 1.383458,
+     "abs": 85.927
+    },
+    {
+     "text": "phone",
+     "start": 1.394625,
+     "end": 1.807583,
+     "abs": 85.983
+    },
+    {
+     "text": "A",
+     "start": 2.572333,
+     "end": 2.717416,
+     "abs": 87.16
+    },
+    {
+     "text": "ready",
+     "start": 2.728583,
+     "end": 3.029916,
+     "abs": 87.317
+    },
+    {
+     "text": "chapter",
+     "start": 3.041083,
+     "end": 3.442874,
+     "abs": 87.629
+    },
+    {
+     "text": "exports",
+     "start": 3.454,
+     "end": 3.945083,
+     "abs": 88.042
+    },
+    {
+     "text": "as",
+     "start": 3.95625,
+     "end": 4.146,
+     "abs": 88.544
+    },
+    {
+     "text": "one",
+     "start": 4.157125,
+     "end": 4.413833,
+     "abs": 88.745
+    },
+    {
+     "text": "pack",
+     "start": 4.425,
+     "end": 4.692875,
+     "abs": 89.013
+    },
+    {
+     "text": "file",
+     "start": 4.704,
+     "end": 5.05,
+     "abs": 89.292
+    },
+    {
+     "text": "you",
+     "start": 5.061166,
+     "end": 5.150457,
+     "abs": 89.649
+    },
+    {
+     "text": "can",
+     "start": 5.161625,
+     "end": 5.329041,
+     "abs": 89.75
+    },
+    {
+     "text": "send",
+     "start": 5.340166,
+     "end": 5.630332,
+     "abs": 89.928
+    },
+    {
+     "text": "on",
+     "start": 5.6415,
+     "end": 5.808916,
+     "abs": 90.229
+    },
+    {
+     "text": "WhatsApp",
+     "start": 5.820083,
+     "end": 6.366958,
+     "abs": 90.408
+    }
+   ],
+   "start": 84.58799999999998
+  },
+  {
+   "id": "status",
+   "text": "Under the hood: FastAPI, a plain JavaScript PWA, and Gemini for generation. Not done yet: the classroom pilot. That is next, with teacher-written items and participant codes, never names.",
+   "duration": 14.424,
+   "words": [
+    {
+     "text": "Under",
+     "start": 0.1,
+     "end": 0.434833,
+     "abs": 92.14
+    },
+    {
+     "text": "the",
+     "start": 0.446,
+     "end": 0.535291,
+     "abs": 92.486
+    },
+    {
+     "text": "hood",
+     "start": 0.546416,
+     "end": 0.814291,
+     "abs": 92.586
+    },
+    {
+     "text": "FastAPI",
+     "start": 0.959375,
+     "end": 1.863375,
+     "abs": 92.999
+    },
+    {
+     "text": "a",
+     "start": 2.019625,
+     "end": 2.13125,
+     "abs": 94.06
+    },
+    {
+     "text": "plain",
+     "start": 2.142416,
+     "end": 2.477249,
+     "abs": 94.182
+    },
+    {
+     "text": "JavaScript",
+     "start": 2.488375,
+     "end": 3.1915,
+     "abs": 94.528
+    },
+    {
+     "text": "PWA",
+     "start": 3.202666,
+     "end": 3.849999,
+     "abs": 95.243
+    },
+    {
+     "text": "and",
+     "start": 3.97275,
+     "end": 4.207125,
+     "abs": 96.013
+    },
+    {
+     "text": "Gemini",
+     "start": 4.218291,
+     "end": 4.620082,
+     "abs": 96.258
+    },
+    {
+     "text": "for",
+     "start": 4.63125,
+     "end": 4.7875,
+     "abs": 96.671
+    },
+    {
+     "text": "generation",
+     "start": 4.798666,
+     "end": 5.479457,
+     "abs": 96.839
+    },
+    {
+     "text": "Not",
+     "start": 6.244208,
+     "end": 6.623666,
+     "abs": 98.284
+    },
+    {
+     "text": "done",
+     "start": 6.634833,
+     "end": 6.902708,
+     "abs": 98.675
+    },
+    {
+     "text": "yet",
+     "start": 6.913833,
+     "end": 7.248666,
+     "abs": 98.954
+    },
+    {
+     "text": "the",
+     "start": 7.39375,
+     "end": 7.5165,
+     "abs": 99.434
+    },
+    {
+     "text": "classroom",
+     "start": 7.527666,
+     "end": 8.041041,
+     "abs": 99.568
+    },
+    {
+     "text": "pilot",
+     "start": 8.05225,
+     "end": 8.532166,
+     "abs": 100.092
+    },
+    {
+     "text": "That",
+     "start": 9.324541,
+     "end": 9.625874,
+     "abs": 101.365
+    },
+    {
+     "text": "is",
+     "start": 9.637041,
+     "end": 9.759791,
+     "abs": 101.677
+    },
+    {
+     "text": "next",
+     "start": 9.771,
+     "end": 10.183958,
+     "abs": 101.811
+    },
+    {
+     "text": "with",
+     "start": 10.329,
+     "end": 10.496416,
+     "abs": 102.369
+    },
+    {
+     "text": "teacher-written",
+     "start": 10.507583,
+     "end": 11.110249,
+     "abs": 102.548
+    },
+    {
+     "text": "items",
+     "start": 11.121416,
+     "end": 11.601332,
+     "abs": 103.161
+    },
+    {
+     "text": "and",
+     "start": 11.6125,
+     "end": 11.76875,
+     "abs": 103.652
+    },
+    {
+     "text": "participant",
+     "start": 11.779916,
+     "end": 12.416082,
+     "abs": 103.82
+    },
+    {
+     "text": "codes",
+     "start": 12.42725,
+     "end": 12.795541,
+     "abs": 104.467
+    },
+    {
+     "text": "never",
+     "start": 12.907125,
+     "end": 13.197291,
+     "abs": 104.947
+    },
+    {
+     "text": "names",
+     "start": 13.2085,
+     "end": 13.632625,
+     "abs": 105.248
+    }
+   ],
+   "start": 92.03999999999998
+  },
+  {
+   "id": "end",
+   "text": "Samajh. Understand it in Hindi. Answer it in English.",
+   "duration": 5.592,
+   "words": [
+    {
+     "text": "Samajh",
+     "start": 0.1,
+     "end": 0.725,
+     "abs": 106.864
+    },
+    {
+     "text": "Understand",
+     "start": 1.48975,
+     "end": 2.103583,
+     "abs": 108.254
+    },
+    {
+     "text": "it",
+     "start": 2.11475,
+     "end": 2.226375,
+     "abs": 108.879
+    },
+    {
+     "text": "in",
+     "start": 2.2375,
+     "end": 2.326791,
+     "abs": 109.001
+    },
+    {
+     "text": "Hindi",
+     "start": 2.337958,
+     "end": 2.795541,
+     "abs": 109.102
+    },
+    {
+     "text": "Answer",
+     "start": 3.576791,
+     "end": 4.067874,
+     "abs": 110.341
+    },
+    {
+     "text": "it",
+     "start": 4.079,
+     "end": 4.20175,
+     "abs": 110.843
+    },
+    {
+     "text": "in",
+     "start": 4.212958,
+     "end": 4.324583,
+     "abs": 110.977
+    },
+    {
+     "text": "English",
+     "start": 4.335708,
+     "end": 4.815624,
+     "abs": 111.1
+    }
+   ],
+   "start": 106.76399999999997
+  }
+ ]
+}

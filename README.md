@@ -141,10 +141,10 @@ backend/sample_data/     two original sample chapters, the hand-authored referen
 backend/tests/           pytest, fully offline with the mock provider
 frontend/                PWA: js/ (app, session, reader, check, learner, placement, progress, pilot, pack, ask, teacher, events, store, api, i18n, speech, icons), css/, fonts/ (self-hosted, OFL), sw.js
 frontend/tests/          node --test: learner loop, retests, pack files, speech runs, span highlighting
-scripts/                 build_sample_pack.py, pilot_report.py, eval_fidelity.py, eval_pipeline.py, gemini_models.py, fetch_fonts.py, screenshot.mjs
+scripts/                 build_sample_pack.py, pilot_report.py, eval_fidelity.py, eval_pipeline.py, gemini_models.py, fetch_fonts.py, screenshot.mjs, record_demo.mjs
 results/                 pipeline evaluation files written by eval_pipeline.py (none from a real model yet)
 docs/                    architecture, evaluation plan, responsible AI, screenshots
-submissions/             Round 1 text and PDF, Round 2 blueprint and kit
+submissions/             Round 1 text and PDF, Round 2 blueprint and kit, demo-video/ (the film project)
 ```
 
 ## API

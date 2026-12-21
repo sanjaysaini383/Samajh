@@ -1,0 +1,22 @@
+<template>
+  <style>
+    #root { position: absolute; inset: 0; background: #f7f5f0; overflow: hidden; }
+    .cam { position: absolute; inset: 0; transform-origin: 50% 50%; }
+    video { position: absolute; left: 0; top: 0; width: 1920px; height: 1080px; object-fit: contain; }
+  </style>
+  <div id="root" data-composition-id="progress" data-width="1920" data-height="1080">
+    <div id="cam" class="cam">
+      <video id="progress-v" class="clip" src="assets/clips/desktop.mp4" data-start="0" data-duration="5.42" data-media-start="54.49" data-playback-rate="0.72" muted playsinline data-track-index="1"></video>
+    </div>
+  </div>
+  <script>
+    (function () {
+      const tl = gsap.timeline({ paused: true });
+      tl.fromTo("#cam", { scale: 1.03 }, { scale: 1, duration: 0.3, ease: "power2.out" }, 0);
+      // "what the check found there": punch in on the P1 row with its language-gap badge
+      tl.to("#cam", { scale: 1.5, x: 300, y: -262, duration: 0.9, ease: "power2.inOut" }, 2.9);
+      tl.to("#cam", { x: 120, filter: "blur(10px)", duration: 0.2, ease: "power3.in" }, 5.22);
+      window.__timelines["progress"] = tl;
+    })();
+  </script>
+</template>

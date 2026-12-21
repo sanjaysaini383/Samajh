@@ -1,0 +1,107 @@
+<template>
+  <style>
+    @font-face { font-family: "Bricolage Grotesque"; src: url("assets/fonts/bricolage-latin-500-800.woff2") format("woff2"); font-weight: 500 800; }
+    @font-face { font-family: "Inter"; src: url("assets/fonts/inter-latin-400-700.woff2") format("woff2"); font-weight: 400 700; }
+    @font-face { font-family: "Mukta"; src: url("assets/fonts/mukta-devanagari-500.woff2") format("woff2"); font-weight: 500; unicode-range: U+0900-097F, U+1CD0-1CF9, U+200C-200D, U+20A8, U+20B9, U+25CC, U+A830-A839, U+A8E0-A8FF; }
+    @font-face { font-family: "Mukta"; src: url("assets/fonts/mukta-latin-500.woff2") format("woff2"); font-weight: 500; }
+    #root { position: absolute; inset: 0; background: #f7f5f0; overflow: hidden; font-family: "Inter", sans-serif; color: #30394d; }
+    .page { position: absolute; left: 240px; top: 150px; width: 1440px; }
+    .head { font-family: "Bricolage Grotesque", sans-serif; font-weight: 600; font-size: 34px; letter-spacing: -0.01em; color: #171c30; margin: 0; }
+    .sub { font-size: 28px; color: #6a7183; margin: 6px 0 0; }
+    .para { position: absolute; left: 240px; top: 290px; width: 1440px; font-size: 46px; line-height: 1.5; color: #30394d; }
+    .para .w { display: inline-block; border-bottom: 3px solid transparent; }
+    .para .term { color: #171c30; font-weight: 500; }
+    .hi { font-family: "Mukta", "Inter", sans-serif; font-weight: 500; font-size: 48px; line-height: 1.6; }
+    .label { position: absolute; right: 240px; top: 168px; font-size: 28px; font-weight: 600; letter-spacing: 0.08em; text-transform: uppercase; color: #c8431a; }
+    .label i { display: inline-block; width: 28px; height: 3px; background: #c8431a; vertical-align: middle; margin-right: 12px; }
+    #exam { position: absolute; left: 510px; top: 250px; width: 900px; }
+    .card { background: #fff; border: 1px solid #e6e2d9; border-radius: 14px; padding: 40px 44px; box-shadow: 0 1px 2px rgba(23,28,48,.06), 0 8px 24px rgba(23,28,48,.08); transform-origin: 50% 50%; }
+    .card .lab { font-size: 28px; font-weight: 600; letter-spacing: 0.08em; color: #c8431a; }
+    .card .q { font-size: 34px; line-height: 1.35; color: #171c30; margin: 10px 0 24px; font-weight: 500; }
+    .opt { display: flex; align-items: center; gap: 18px; border: 1.5px solid #d2cec4; border-radius: 10px; padding: 14px 20px; font-size: 30px; color: #30394d; margin-top: 12px; }
+    .opt b { font-weight: 600; color: #6a7183; width: 26px; }
+    .opt i { width: 20px; height: 20px; border-radius: 50%; border: 2px solid #d2cec4; }
+    #grow { position: absolute; left: 960px; top: 540px; width: 200px; height: 200px; margin: -100px 0 0 -100px; background: #fff; border-radius: 100px; transform-origin: 50% 50%; }
+  </style>
+  <div id="root" data-composition-id="wall" data-width="1920" data-height="1080">
+    <div id="page" class="clip page" data-start="0" data-duration="18.7">
+      <div class="in">
+        <h1 class="head">Chemical Reactions and Equations</h1>
+        <p class="sub">Introduction</p>
+      </div>
+    </div>
+    <div id="en" class="clip para" data-start="0" data-duration="18.7">
+      <div class="in">
+        <p id="en-text" style="margin:0">Look around you. Milk left out on a warm day turns sour. An iron gate slowly develops a brown, flaky coating. Food cooks on the stove, and a candle burns down to nothing. In each of these cases, a new substance with new properties is formed. Such a change, in which one or more substances are converted into new substances, is called a <b class="term">chemical reaction</b>. The substances we start with are called <b class="term">reactants</b>, and the new substances formed are called <b class="term">products</b>.</p>
+      </div>
+    </div>
+    <div id="label" class="clip label" data-start="5.4" data-duration="8.2"><div class="in"><i></i>In English</div></div>
+    <div id="hi" class="clip para hi" data-start="13.4" data-duration="5.3" lang="hi">
+      <div class="in">
+        <p style="margin:0">अपने आस-पास देखिए। गर्म दिन में बाहर रखा दूध खट्टा हो जाता है। लोहे का फाटक धीरे-धीरे भूरी, परतदार परत से ढक जाता है। चूल्हे पर खाना पकता है, और मोमबत्ती जलकर खत्म हो जाती है। इनमें से हर मामले में नए गुणों वाला एक नया पदार्थ बनता है। ऐसा परिवर्तन, जिसमें एक या अधिक पदार्थ नए पदार्थों में बदल जाते हैं, रासायनिक अभिक्रिया कहलाता है। जिन पदार्थों से हम शुरू करते हैं उन्हें अभिकारक कहते हैं, और जो नए पदार्थ बनते हैं उन्हें उत्पाद कहते हैं।</p>
+      </div>
+    </div>
+    <div id="hilabel" class="clip label" data-start="13.6" data-duration="5.1"><div class="in"><i></i>A plain translation</div></div>
+    <div id="exam" class="clip" data-start="15.8" data-duration="2.9" data-layout-allow-overlap>
+      <div class="in card">
+        <div class="lab">THE EXAM · IN ENGLISH</div>
+        <div class="q">During a chemical reaction, what are the starting substances called?</div>
+        <div class="opt"><i></i><b>A</b>Reactants</div>
+        <div class="opt"><i></i><b>B</b>Solvents</div>
+        <div class="opt"><i></i><b>C</b>Catalysts</div>
+        <div class="opt"><i></i><b>D</b>Products</div>
+      </div>
+    </div>
+    <div id="grow" class="clip" data-start="18.2" data-duration="0.5"></div>
+  </div>
+  <script>
+    (function () {
+      // Split the English paragraph into word spans, keeping the term markup.
+      const p = document.getElementById("en-text");
+      const nodes = Array.from(p.childNodes);
+      p.textContent = "";
+      const words = [];
+      const termWords = [];
+      nodes.forEach((n) => {
+        const isTerm = n.nodeType === 1;
+        const text = n.textContent;
+        text.split(/(\s+)/).forEach((part) => {
+          if (!part) return;
+          if (/^\s+$/.test(part)) { p.appendChild(document.createTextNode(" ")); return; }
+          const s = document.createElement("span");
+          s.className = isTerm ? "w term" : "w";
+          s.textContent = part;
+          p.appendChild(s);
+          words.push(s);
+          if (isTerm) termWords.push(s);
+        });
+      });
+      const prose = words.filter((w) => !termWords.includes(w));
+
+      const tl = gsap.timeline({ paused: true });
+      // 0.0 heading, then the paragraph word by word (0.2 - 4.2)
+      tl.fromTo(words, { opacity: 0, filter: "blur(6px)" }, { opacity: 1, filter: "blur(0px)", duration: 0.13, stagger: 0.05, ease: "power2.out" }, 0.2);
+      // 5.55 "In English"
+      tl.fromTo("#label .in", { opacity: 0, filter: "blur(6px)" }, { opacity: 1, filter: "blur(0px)", duration: 0.2, ease: "power2.out" }, 5.5);
+      // 9.2 the terms are not the problem: underline in accent
+      tl.to(termWords, { borderBottomColor: "#c8431a", duration: 0.25, stagger: 0.15, ease: "power2.out" }, 8.7);
+      // 11.5 "The English is": the prose blurs, the terms stay
+      tl.to(prose, { opacity: 0.3, filter: "blur(3px)", duration: 0.5, ease: "power2.inOut" }, 11.5);
+      // 13.5 swap to the plain Hindi translation
+      tl.to("#en .in", { opacity: 0, filter: "blur(8px)", duration: 0.2, ease: "power3.in" }, 13.4);
+      tl.to("#label .in", { opacity: 0, filter: "blur(8px)", duration: 0.2, ease: "power3.in" }, 13.4);
+      tl.fromTo("#hi .in", { opacity: 0, filter: "blur(8px)" }, { opacity: 1, filter: "blur(0px)", duration: 0.25, ease: "power2.out" }, 13.6);
+      tl.fromTo("#hilabel .in", { opacity: 0, filter: "blur(6px)" }, { opacity: 1, filter: "blur(0px)", duration: 0.2, ease: "power2.out" }, 13.7);
+      // 16.2 the exam card rises; the Hindi dims behind it
+      tl.to("#hi .in", { opacity: 0.3, filter: "blur(2px)", duration: 0.4, ease: "power2.inOut" }, 15.9);
+      tl.to("#hilabel .in", { opacity: 0, duration: 0.3, ease: "power2.inOut" }, 15.9);
+      tl.fromTo("#exam .in", { opacity: 0, y: 60 }, { opacity: 1, y: 0, duration: 0.5, ease: "power4.out" }, 15.9);
+      // 18.25 the card becomes the next world: it grows past the frame to white
+      tl.to("#exam .in", { scale: 2.6, opacity: 0, duration: 0.45, ease: "power3.in" }, 18.22);
+      tl.fromTo("#grow", { scale: 0 }, { scale: 14, duration: 0.45, ease: "power3.in" }, 18.22);
+      tl.to("#hi .in", { opacity: 0, filter: "blur(10px)", duration: 0.3, ease: "power2.in" }, 18.3);
+      tl.to("#page .in", { opacity: 0, filter: "blur(10px)", duration: 0.3, ease: "power2.in" }, 18.3);
+      window.__timelines["wall"] = tl;
+    })();
+  </script>
+</template>

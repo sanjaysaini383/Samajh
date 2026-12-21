@@ -1,0 +1,25 @@
+<template>
+  <style>
+    #root { position: absolute; inset: 0; background: #f7f5f0; overflow: hidden; }
+    .cam { position: absolute; inset: 0; transform-origin: 50% 50%; }
+    img { position: absolute; left: 0; top: 0; width: 1920px; height: 1080px; object-fit: contain; }
+    #dip { position: absolute; inset: 0; background: #171c30; }
+  </style>
+  <div id="root" data-composition-id="review" data-width="1920" data-height="1080">
+    <div id="cam" class="cam">
+      <img id="review-still" class="clip" src="assets/stills/review-top.png" data-start="0" data-duration="6.5" alt="" data-track-index="1" />
+    </div>
+    <div id="dip" class="clip" data-start="6.4" data-duration="0.1"></div>
+  </div>
+  <script>
+    (function () {
+      const tl = gsap.timeline({ paused: true });
+      tl.fromTo("#cam", { x: 180, filter: "blur(10px)" }, { x: 0, filter: "blur(0px)", duration: 0.2, ease: "power3.out" }, 0);
+      // "A second model flags any question...": push in on the items kept out of the check
+      tl.to("#cam", { scale: 1.5, x: 0, y: -270, duration: 1.0, ease: "power2.inOut" }, 2.8);
+      // dip cut out: darken for the last frames
+      tl.fromTo("#dip", { opacity: 0 }, { opacity: 0.4, duration: 0.05, ease: "none" }, 6.4);
+      window.__timelines["review"] = tl;
+    })();
+  </script>
+</template>

@@ -1,0 +1,17 @@
+{
+  "voice": "en-IN-NeerjaNeural",
+  "rate": "+12%",
+  "gap_s": 0.3,
+  "lines": [
+    { "id": "hook", "text": "This is a science chapter, the way most textbooks in India are written. In English." },
+    { "id": "tension", "text": "For a Hindi-medium student, the science is not the problem. The English is. And a plain translation does not help, because the exam is still in English." },
+    { "id": "reveal", "text": "Samajh gives every paragraph three rungs: a Hindi explanation that keeps the English terms, simplified English, and the original. You climb one rung at a time." },
+    { "id": "reader", "text": "The reader opens at your rung. Equations are copied through exactly, never retranslated, and every exam term is underlined with its Hindi beside it." },
+    { "id": "check", "text": "Then the check, in English, because the exam is. Miss one, and the same question comes back in Hindi. Get that right, and the idea was there: a language gap, not a concept gap. Miss it in Hindi too, and it shows you rung one of that paragraph." },
+    { "id": "progress", "text": "The progress map keeps your rung on every paragraph, and what the check found there." },
+    { "id": "teacher", "text": "Nothing ships unchecked. A second model flags any question it cannot answer from its paragraph. Teachers compare each rung with the original, record a verdict, and their corrections replace the text. Terms come from a curated list; a model's own term stays unofficial until a teacher approves it." },
+    { "id": "offline", "text": "It works offline on a phone. A ready chapter exports as one pack file you can send on WhatsApp." },
+    { "id": "status", "text": "Under the hood: FastAPI, a plain JavaScript PWA, and Gemini for generation. Not done yet: the classroom pilot. That is next, with teacher-written items and participant codes, never names." },
+    { "id": "end", "text": "Samajh. Understand it in Hindi. Answer it in English." }
+  ]
+}

@@ -1,0 +1,23 @@
+<template>
+  <style>
+    #root { position: absolute; inset: 0; background: #f7f5f0; overflow: hidden; }
+    .cam { position: absolute; inset: 0; transform-origin: 50% 50%; }
+    video { position: absolute; left: 0; top: 0; width: 1920px; height: 1080px; object-fit: contain; }
+  </style>
+  <div id="root" data-composition-id="terms" data-width="1920" data-height="1080">
+    <div id="cam" class="cam">
+      <video id="terms-v" class="clip" src="assets/clips/desktop.mp4" data-start="0" data-duration="5.6" data-media-start="59.4" muted playsinline data-track-index="1"></video>
+    </div>
+  </div>
+  <script>
+    (function () {
+      const tl = gsap.timeline({ paused: true });
+      tl.fromTo("#cam", { x: 180, filter: "blur(10px)" }, { x: 0, filter: "blur(0px)", duration: 0.2, ease: "power3.out" }, 0);
+      // "stays unofficial until a teacher approves it": punch in on the rows with Approve
+      tl.to("#cam", { scale: 1.4, x: 0, y: -140, duration: 0.9, ease: "power2.inOut" }, 3.4);
+      // fade to paper as the phone rises in the next scene
+      tl.to("#cam", { opacity: 0, filter: "blur(8px)", duration: 0.3, ease: "power2.in" }, 5.3);
+      window.__timelines["terms"] = tl;
+    })();
+  </script>
+</template>
