@@ -23,7 +23,7 @@ from .llm import LLMError, LLMRefusal, UsageCounter, make_provider
 from .pipeline.extract import clean_text, extract_text, guess_title
 from .pipeline.checks import check_paragraph
 from .pipeline.mask import apply_spans
-from .pipeline.runner import estimate_cost, compute_stats, masked_source, run_pipeline, spans_of
+from .pipeline.runner import LessonBusy, estimate_cost, compute_stats, masked_source, run_lesson, spans_of
 from .schemas import ApproveTermRequest, AskRequest, CreateLessonRequest, LessonPack, ReviewRequest, SubmitEventsRequest, TeacherMark
 from .storage import Store, load_lesson_json, new_lesson_id, now_iso
 from .tutor import answer_stream
@@ -43,7 +43,6 @@ class RevalidatedStaticFiles(StaticFiles):
         return response
 
 log = logging.getLogger("samajh")
-MAX_UPLOAD_BYTES = 10 * 1024 * 1024
 MIN_TEXT_CHARS = 200
 MAX_TEXT_CHARS = 80_000
 IMAGE_TYPES = {"image/jpeg", "image/png", "image/webp", "image/gif"}
@@ -91,23 +90,41 @@ async def seed_sample_packs(store: Store) -> None:
 
 def create_app(settings: Settings | None = None, store: Store | None = None) -> FastAPI:
     settings = settings or get_settings()
-    store = store or Store(settings.db_path)
+    store = store or Store(settings.database_url or settings.db_path)
+
+    init_lock = asyncio.Lock()
+
+    async def init_state(app: FastAPI) -> None:
+        """Opens the store, seeds the sample packs and loads the glossaries. Runs once: from the
+        lifespan on a normal server, or from the first request on a host that skips lifespans."""
+        async with init_lock:
+            if getattr(app.state, "ready", False):
+                return
+            logging.basicConfig(level=logging.INFO, format="%(asctime)s %(name)s %(levelname)s %(message)s")
+            await store.init()
+            await seed_sample_packs(store)
+            app.state.settings = settings
+            app.state.store = store
+            app.state.provider = make_provider(settings)
+            app.state.review_provider = app.state.provider if settings.provider == "mock" else make_provider(settings, model=settings.review_model)
+            glossaries: dict[str, Glossary] = {}
+            for code in LANGUAGES:
+                g = Glossary.load(path=settings.glossary_dir / f"{code}.csv", language=code)
+                g.restore(await store.list_approvals(code))
+                glossaries[code] = g
+            app.state.glossaries = glossaries
+            app.state.tasks = set()
+            app.state.owner = f"server-{secrets.token_hex(4)}"
+            if settings.provider == "mock":
+                log.warning("LLM_PROVIDER=mock: the pipeline runs with placeholder content. Put GEMINI_API_KEY (Google AI Studio) or ANTHROPIC_API_KEY in backend/.env for real output.")
+            else:
+                log.info("LLM provider: %s, model=%s, review_model=%s, effort=%s, max_concurrency=%d", settings.provider, settings.model, settings.review_model, settings.effort, settings.max_concurrency)
+            log.info("storage: %s; generation: %s", store.kind, settings.generation)
+            app.state.ready = True
 
     @asynccontextmanager
     async def lifespan(app: FastAPI):
-        logging.basicConfig(level=logging.INFO, format="%(asctime)s %(name)s %(levelname)s %(message)s")
-        await store.init()
-        await seed_sample_packs(store)
-        app.state.settings = settings
-        app.state.store = store
-        app.state.provider = make_provider(settings)
-        app.state.review_provider = app.state.provider if settings.provider == "mock" else make_provider(settings, model=settings.review_model)
-        app.state.glossaries = {code: Glossary.load(path=settings.glossary_dir / f"{code}.csv", language=code) for code in LANGUAGES}
-        app.state.tasks = set()
-        if settings.provider == "mock":
-            log.warning("LLM_PROVIDER=mock: the pipeline runs with placeholder content. Put GEMINI_API_KEY (Google AI Studio) or ANTHROPIC_API_KEY in backend/.env for real output.")
-        else:
-            log.info("LLM provider: %s, model=%s, review_model=%s, effort=%s, max_concurrency=%d", settings.provider, settings.model, settings.review_model, settings.effort, settings.max_concurrency)
+        await init_state(app)
         yield
         for task in list(app.state.tasks):
             task.cancel()
@@ -115,13 +132,28 @@ def create_app(settings: Settings | None = None, store: Store | None = None) -> 
     app = FastAPI(title="Samajh API", version="0.2.0", lifespan=lifespan)
     app.add_middleware(CORSMiddleware, allow_origins=["*"], allow_methods=["*"], allow_headers=["*"])
 
+    @app.middleware("http")
+    async def ensure_ready(request: Request, call_next):
+        if not getattr(app.state, "ready", False):
+            await init_state(app)
+        return await call_next(request)
+
     def _schedule(coro) -> None:
         task = asyncio.create_task(coro)
         app.state.tasks.add(task)
         task.add_done_callback(app.state.tasks.discard)
 
+    async def _work(pack_id: str, language: str) -> None:
+        try:
+            await run_lesson(pack_id, store, settings, provider=app.state.provider, glossary=app.state.glossaries[language], review_provider=app.state.review_provider, lease_owner=app.state.owner)
+        except LessonBusy:
+            log.warning("lesson %s is being written by another process", pack_id)
+
     def _run(pack_id: str, language: str) -> None:
-        _schedule(run_pipeline(pack_id, store, settings, provider=app.state.provider, glossary=app.state.glossaries[language], review_provider=app.state.review_provider))
+        """Server mode: the chapter is written in a background task here. Client mode (a serverless
+        host): nothing happens until the open lesson page asks for the next piece of work (/step)."""
+        if settings.generation == "server":
+            _schedule(_work(pack_id, language))
 
     # Generation endpoints spend money. With SAMAJH_API_TOKEN set, they need the X-Samajh-Token
     # header; with SAMAJH_DAILY_BUDGET_INR set, they stop for the day once the estimate reaches it.
@@ -161,7 +193,7 @@ def create_app(settings: Settings | None = None, store: Store | None = None) -> 
     # ------------------------------------------------------------------ meta
     @app.get("/api/health")
     async def health():
-        return {"status": "ok", "provider": settings.provider, "model": settings.model, "review_model": settings.review_model}
+        return {"status": "ok", "provider": settings.provider, "model": settings.model, "review_model": settings.review_model, "storage": store.kind, "generation": settings.generation}
 
     @app.get("/api/config")
     async def config():
@@ -170,8 +202,11 @@ def create_app(settings: Settings | None = None, store: Store | None = None) -> 
             "model": settings.model,
             "review_model": settings.review_model,
             "languages": [{"code": k, **v, "glossary_terms": len(app.state.glossaries[k])} for k, v in LANGUAGES.items()],
-            "limits": {"min_chars": MIN_TEXT_CHARS, "max_chars": MAX_TEXT_CHARS, "max_upload_mb": MAX_UPLOAD_BYTES // (1024 * 1024)},
+            "limits": {"min_chars": MIN_TEXT_CHARS, "max_chars": MAX_TEXT_CHARS, "max_upload_mb": settings.max_upload_mb},
             "token_required": bool(settings.api_token),
+            "generation": settings.generation,
+            "step_seconds": settings.step_seconds,
+            "storage": store.kind,
             "daily_budget_inr": settings.daily_budget_inr,
             "spent_today": await store.spend_today(),
         }
@@ -199,6 +234,7 @@ def create_app(settings: Settings | None = None, store: Store | None = None) -> 
             term = g.approve(req.en, req.hi, source=f"approved by {who}" + (f" from lesson {req.lesson_id}" if req.lesson_id else ""))
         except ValueError as exc:
             raise HTTPException(409, str(exc)) from exc
+        await store.add_approval(req.lang, term.en, term.hi, source=term.source, notes=term.notes)
         updated = 0
         if req.lesson_id:
             pack = await store.get_lesson(req.lesson_id)
@@ -222,8 +258,8 @@ def create_app(settings: Settings | None = None, store: Store | None = None) -> 
     @app.post("/api/lessons/upload", status_code=202, dependencies=[Depends(spend_gate)])
     async def upload_lesson(file: UploadFile = File(...), language: str = Form("hi"), title: str = Form("")):
         data = await file.read()  # the bytes are used once for extraction and never stored
-        if len(data) > MAX_UPLOAD_BYTES:
-            raise HTTPException(413, "File larger than 10 MB")
+        if len(data) > settings.max_upload_mb * 1024 * 1024:
+            raise HTTPException(413, f"File larger than {settings.max_upload_mb} MB")
         content_type = (file.content_type or "").lower()
         try:
             if content_type in IMAGE_TYPES:
@@ -276,6 +312,26 @@ def create_app(settings: Settings | None = None, store: Store | None = None) -> 
         await store.save_lesson(pack)
         _run(pack.id, pack.language)
         return {"id": pack.id, "status": "queued"}
+
+    @app.post("/api/lessons/{lesson_id}/step", dependencies=[Depends(spend_gate)])
+    async def step_lesson(lesson_id: str):
+        """Does the next pieces of work for a queued or processing lesson, for up to SAMAJH_STEP_SECONDS,
+        and says where it stands. The lesson page calls this in a loop when the server cannot keep
+        working after it has answered (generation = client). On a server that writes chapters in the
+        background the lease is held there and the call just reports busy."""
+        pack = await store.get_lesson(lesson_id)
+        if pack is None:
+            raise HTTPException(404, "Lesson not found")
+        busy = False
+        if pack.status in {"queued", "processing"}:
+            try:
+                pack = await run_lesson(
+                    lesson_id, store, settings, provider=app.state.provider, glossary=app.state.glossaries[pack.language], review_provider=app.state.review_provider,
+                    budget_seconds=settings.step_seconds, lease_owner=f"step-{secrets.token_hex(4)}",
+                )
+            except LessonBusy:
+                busy = True
+        return {"id": pack.id, "status": pack.status, "stage": pack.stage, "progress": pack.progress, "busy": busy}
 
     # ----------------------------------------------------------------- tutor
     @app.post("/api/lessons/{lesson_id}/ask", dependencies=[Depends(spend_gate)])

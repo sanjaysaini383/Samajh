@@ -95,6 +95,10 @@ class Settings:
     glossary_dir: Path = GLOSSARY_DIR
     api_token: str = ""  # when set, creating lessons, retrying and asking need the X-Samajh-Token header
     daily_budget_inr: float = 0.0  # 0 = no cap; otherwise new generation stops when today's estimated spend passes it
+    database_url: str = ""  # a postgres:// URL; when set, the store uses it instead of db_path
+    generation: str = "server"  # server: chapters are written in a background task. client: the open lesson page asks for each piece of work (serverless hosts)
+    step_seconds: float = 150.0  # client mode: how long one /step call keeps working before it answers
+    max_upload_mb: int = 10
 
     @property
     def has_credentials(self) -> bool:
@@ -110,7 +114,15 @@ def get_settings() -> Settings:
         raise ValueError(f"LLM_PROVIDER must be one of {sorted(PROVIDERS)}, got {provider!r}")
     main_default, review_default = DEFAULT_MODELS[provider]
     model = _model_for(provider, os.environ.get("SAMAJH_MODEL"), main_default)
-    db_path = Path(os.environ.get("SAMAJH_DB_PATH") or "data/samajh.db")
+    # Vercel sets VERCEL=1. Its disk is read-only except /tmp and a function cannot keep working after it
+    # has answered, so the defaults there are a temporary SQLite file (until a DATABASE_URL is set) and
+    # client-driven generation. Both can be overridden.
+    serverless = bool(os.environ.get("VERCEL"))
+    database_url = (os.environ.get("SAMAJH_DATABASE_URL") or os.environ.get("DATABASE_URL") or os.environ.get("POSTGRES_URL") or "").strip()
+    db_path = Path(os.environ.get("SAMAJH_DB_PATH") or ("/tmp/samajh.db" if serverless else "data/samajh.db"))
+    generation = (os.environ.get("SAMAJH_GENERATION_MODE") or ("client" if serverless else "server")).strip().lower()
+    if generation not in {"server", "client"}:
+        raise ValueError(f"SAMAJH_GENERATION_MODE must be server or client, got {generation!r}")
     if not db_path.is_absolute():
         db_path = BACKEND_DIR / db_path
     effort = (os.environ.get("SAMAJH_EFFORT") or "high").strip().lower()
@@ -128,5 +140,9 @@ def get_settings() -> Settings:
         usd_to_inr=float(os.environ.get("SAMAJH_USD_TO_INR") or 85),
         glossary_dir=Path(os.environ.get("SAMAJH_GLOSSARY_DIR") or GLOSSARY_DIR),
         api_token=(os.environ.get("SAMAJH_API_TOKEN") or "").strip(),
+        database_url=database_url,
+        generation=generation,
+        step_seconds=float(os.environ.get("SAMAJH_STEP_SECONDS") or 150),
+        max_upload_mb=int(os.environ.get("SAMAJH_MAX_UPLOAD_MB") or (4 if serverless else 10)),  # Vercel accepts request bodies up to 4.5 MB
         daily_budget_inr=float(os.environ.get("SAMAJH_DAILY_BUDGET_INR") or 0),
     )

@@ -173,6 +173,7 @@ class Section(BaseModel):
     paragraphs: list[Paragraph] = []
     status: Literal["pending", "ready", "failed"] = "pending"
     error: str | None = None
+    done: list[str] = []  # later stages finished for this section (review, items, answerability), so a run can resume
 
 
 class ItemText(BaseModel):

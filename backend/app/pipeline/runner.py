@@ -1,11 +1,17 @@
 """Orchestrates the pipeline for one lesson, saving after every stage and every section so the
 learner can start reading while the rest is still being written.
 
-Stages: segment (deterministic) -> adapt (model, per section in parallel; masking before, checks
-and unmasking after, one retry naming the failed checks) -> review (a second, cheaper model flags
-rung-1 sentences the source does not support) -> items (model, per section: an English item, its
-Hindi twin and a sibling per concept) -> done. Every failure is written on the lesson and can be
-retried.
+Stages: segment (deterministic) -> adapt (model, per section; masking before, checks and unmasking
+after, one retry naming the failed checks) -> review (a second, cheaper model flags rung-1
+sentences the source does not support) -> items (model, per section: an English item, its Hindi
+twin and a sibling per concept) -> answerability (the second model answers each item from its
+paragraphs alone) -> done. Every failure is written on the lesson and can be retried.
+
+The work is done in units: one unit is the segmentation, or one batch of up to max_concurrency
+sections at one stage. The pack on disk records which units are done (pack.stage, pack.progress,
+section.status, section.done), so a run can stop after any unit and another process can continue
+from the saved pack. A long-lived server runs the units back to back in a background task; on a
+serverless host the open lesson page asks for a few units per request (see run_lesson's budget).
 """
 from __future__ import annotations
 
@@ -25,6 +31,13 @@ from .mask import MaskSpan, apply_spans, mask, unmask
 from .segment import segment
 
 log = logging.getLogger("samajh.pipeline")
+
+STAGES = ["segment", "adapt", "review", "items", "answerability"]
+LEASE_SECONDS = 240.0  # longer than any one unit; an abandoned lease (a killed process) expires after this
+
+
+class LessonBusy(Exception):
+    """Another process holds the lease on this lesson right now."""
 
 
 def estimate_cost(model: str, usage: UsageCounter, usd_to_inr: float) -> tuple[float, float]:
@@ -268,6 +281,184 @@ def compute_stats(pack: LessonPack) -> PackStats:
 # ------------------------------------------------------------------------ driver
 
 
+def stages_for(settings: Settings) -> list[str]:
+    return [s for s in STAGES if not (settings.skip_review and s in {"review", "answerability"})]
+
+
+def _begin(pack: LessonPack, provider: LLMProvider, review_provider: LLMProvider) -> None:
+    """A fresh start, or a retry: everything is written again from the top."""
+    pack.status = "processing"
+    pack.stage = "segment"
+    pack.progress = []
+    pack.stage_seconds = {}
+    pack.error = None
+    pack.sections = []
+    pack.items = []
+    pack.glossary = []
+    pack.usage = Usage()
+    pack.stats = PackStats()
+    pack.model = provider.model
+    pack.review_model = review_provider.model
+    pack.provider = provider.name
+
+
+def _finish_stage(pack: LessonPack, stages: list[str]) -> None:
+    pack.progress.append(pack.stage)
+    later = stages[stages.index(pack.stage) + 1:] if pack.stage in stages else []
+    if later:
+        pack.stage = later[0]
+    else:
+        pack.stage = "done"
+        pack.status = "ready"
+
+
+def _pending(pack: LessonPack, stage: str, limit: int) -> list[Section]:
+    return [s for s in pack.sections if s.status == "ready" and stage not in s.done][: max(1, limit)]
+
+
+async def run_unit(
+    pack: LessonPack,
+    store: Store,
+    settings: Settings,
+    provider: LLMProvider,
+    glossary: Glossary,
+    review_provider: LLMProvider,
+    usage: UsageCounter,
+) -> None:
+    """Does the next unit of work for the pack's current stage and moves the stage on when the
+    stage has nothing left. The caller saves the pack afterwards."""
+    stages = stages_for(settings)
+    stage = pack.stage
+    if stage == "segment":
+        pack.sections = build_sections(pack.source_text, max_sections=settings.max_sections)
+        pack.source_chars = len(pack.source_text)
+        if not pack.sections:
+            raise ValueError("No readable text found in this chapter")
+        _finish_stage(pack, stages)
+    elif stage == "adapt":
+        batch = [s for s in pack.sections if s.status == "pending"][: max(1, settings.max_concurrency)]
+        if batch:
+            await asyncio.gather(*(adapt_section(pack, s, provider, settings, glossary, usage, store) for s in batch))
+            return
+        if all(s.status == "failed" for s in pack.sections):
+            raise RuntimeError(pack.sections[0].error or "every section failed")
+        pack.glossary = merge_terms(pack)
+        _finish_stage(pack, stages)
+    elif stage == "review":
+        batch = _pending(pack, stage, settings.max_concurrency)
+        if batch:
+            await asyncio.gather(*(review_section(pack, s, review_provider, usage, store) for s in batch))
+            for s in batch:
+                s.done.append(stage)
+            return
+        _finish_stage(pack, stages)
+    elif stage == "items":
+        batch = _pending(pack, stage, settings.max_concurrency)
+        if batch:
+            groups = await asyncio.gather(*(items_section(pack, s, provider, settings, glossary, usage, store) for s in batch))
+            for s, group in zip(batch, groups):
+                for item in group:
+                    item.id = f"I{len(pack.items) + 1}"
+                    pack.items.append(item)
+                s.done.append(stage)
+            return
+        _finish_stage(pack, stages)
+    elif stage == "answerability":
+        batch = _pending(pack, stage, settings.max_concurrency)
+        if batch:
+            await asyncio.gather(*(answerability_section(pack, s, review_provider, usage, store) for s in batch))
+            for s in batch:
+                s.done.append(stage)
+            return
+        _finish_stage(pack, stages)
+    else:  # a pack saved mid-run by an older version with a stage name this version does not know
+        pack.stage = "done"
+        pack.status = "ready"
+
+
+def _account(pack: LessonPack, usage: UsageCounter, seconds: float, stage: str, model: str, settings: Settings) -> tuple[float, float]:
+    """Adds one unit's model usage to the pack's running totals; returns the unit's estimated cost."""
+    unit_usd, unit_inr = estimate_cost(model, usage, settings.usd_to_inr)
+    total = UsageCounter(
+        calls=pack.usage.calls + usage.calls,
+        input_tokens=pack.usage.input_tokens + usage.input_tokens,
+        output_tokens=pack.usage.output_tokens + usage.output_tokens,
+        cache_read_tokens=pack.usage.cache_read_tokens + usage.cache_read_tokens,
+    )
+    usd, inr = estimate_cost(model, total, settings.usd_to_inr)
+    pack.usage = Usage(
+        calls=total.calls,
+        input_tokens=total.input_tokens,
+        output_tokens=total.output_tokens,
+        cache_read_tokens=total.cache_read_tokens,
+        estimated_usd=usd,
+        estimated_inr=inr,
+        seconds=round(pack.usage.seconds + seconds, 1),
+    )
+    pack.stage_seconds[stage] = round(pack.stage_seconds.get(stage, 0.0) + seconds, 1)
+    return unit_usd, unit_inr
+
+
+async def run_lesson(
+    lesson_id: str,
+    store: Store,
+    settings: Settings,
+    provider: LLMProvider | None = None,
+    glossary: Glossary | None = None,
+    review_provider: LLMProvider | None = None,
+    *,
+    budget_seconds: float | None = None,
+    lease_owner: str | None = None,
+) -> LessonPack:
+    """Works on a queued or processing lesson until it is ready or failed, or, with a budget, until
+    the budget is spent (a new unit is not started once it is). Returns the pack as saved.
+
+    With a lease owner, the run holds the lesson's lease for its duration and raises LessonBusy
+    when another process holds it, so the same chapter is never written twice at once.
+    """
+    pack = await store.get_lesson(lesson_id)
+    if pack is None:
+        raise KeyError(lesson_id)
+    if pack.status not in {"queued", "processing"}:
+        return pack
+    provider = provider or make_provider(settings)
+    if review_provider is None:
+        review_provider = provider if provider.name == "mock" else make_provider(settings, model=settings.review_model)
+    glossary = glossary or Glossary.load(language=pack.language)
+    if lease_owner and not await store.acquire_lease(lesson_id, lease_owner, LEASE_SECONDS):
+        raise LessonBusy(lesson_id)
+    started = time.time()
+    try:
+        if pack.status == "queued" or pack.stage == "queued":
+            _begin(pack, provider, review_provider)
+            await store.save_lesson(pack)
+        units = 0
+        while pack.status == "processing":
+            if units and budget_seconds is not None and time.time() - started >= budget_seconds:
+                break  # a call always does at least one unit, so every call makes progress
+            units += 1
+            if lease_owner and not await store.acquire_lease(lesson_id, lease_owner, LEASE_SECONDS):
+                raise LessonBusy(lesson_id)
+            usage = UsageCounter()
+            stage = pack.stage
+            t0 = time.time()
+            try:
+                await run_unit(pack, store, settings, provider, glossary, review_provider, usage)
+            except Exception as exc:  # noqa: BLE001 - report every failure on the lesson itself
+                log.exception("pipeline failed for lesson %s at stage %s", lesson_id, stage)
+                pack.status = "failed"
+                pack.error = f"{type(exc).__name__}: {exc}"
+            finally:
+                usd, inr = _account(pack, usage, time.time() - t0, stage, provider.model, settings)
+                pack.stats = compute_stats(pack)
+                await store.save_lesson(pack)
+                await store.add_spend(calls=usage.calls, input_tokens=usage.input_tokens, output_tokens=usage.output_tokens, usd=usd, inr=inr)
+    finally:
+        if lease_owner:
+            await store.release_lease(lesson_id, lease_owner)
+    return pack
+
+
 async def run_pipeline(
     lesson_id: str,
     store: Store,
@@ -276,92 +467,5 @@ async def run_pipeline(
     glossary: Glossary | None = None,
     review_provider: LLMProvider | None = None,
 ) -> LessonPack:
-    pack = await store.get_lesson(lesson_id)
-    if pack is None:
-        raise KeyError(lesson_id)
-    provider = provider or make_provider(settings)
-    if review_provider is None:
-        review_provider = provider if provider.name == "mock" else make_provider(settings, model=settings.review_model)
-    glossary = glossary or Glossary.load(language=pack.language)
-    usage = UsageCounter()
-    started = time.time()
-    pack.model = provider.model
-    pack.review_model = review_provider.model
-    pack.provider = provider.name
-    pack.error = None
-    pack.stage_seconds = {}
-    semaphore = asyncio.Semaphore(max(1, settings.max_concurrency))
-
-    async def guarded(coro_fn, *args):
-        async with semaphore:
-            await coro_fn(*args)
-
-    async def stage(name: str, work) -> None:
-        pack.stage = name
-        await store.save_lesson(pack)
-        t0 = time.time()
-        await work()
-        pack.stage_seconds[name] = round(time.time() - t0, 1)
-        pack.progress.append(name)
-
-    try:
-        pack.status = "processing"
-        pack.progress = []
-
-        async def do_segment():
-            pack.sections = build_sections(pack.source_text, max_sections=settings.max_sections)
-            pack.source_chars = len(pack.source_text)
-            if not pack.sections:
-                raise ValueError("No readable text found in this chapter")
-
-        async def do_adapt():
-            await asyncio.gather(*(guarded(adapt_section, pack, sec, provider, settings, glossary, usage, store) for sec in pack.sections))
-            if all(sec.status == "failed" for sec in pack.sections):
-                raise RuntimeError(pack.sections[0].error or "every section failed")
-
-        async def do_review():
-            await asyncio.gather(*(guarded(review_section, pack, sec, review_provider, usage, store) for sec in pack.sections if sec.status == "ready"))
-
-        async def do_items():
-            async def guarded_items(sec):
-                async with semaphore:  # the items stage must respect max_concurrency like every other stage
-                    return await items_section(pack, sec, provider, settings, glossary, usage, store)
-
-            results = await asyncio.gather(*(guarded_items(sec) for sec in pack.sections if sec.status == "ready"))
-            pack.items = []
-            for item in (it for group in results for it in group):
-                item.id = f"I{len(pack.items) + 1}"
-                pack.items.append(item)
-
-        await stage("segment", do_segment)
-        await stage("adapt", do_adapt)
-        pack.glossary = merge_terms(pack)
-        if not settings.skip_review:
-            await stage("review", do_review)
-        async def do_answerability():
-            await asyncio.gather(*(guarded(answerability_section, pack, sec, review_provider, usage, store) for sec in pack.sections if sec.status == "ready"))
-
-        await stage("items", do_items)
-        if not settings.skip_review:
-            await stage("answerability", do_answerability)
-        pack.status = "ready"
-        pack.stage = "done"
-    except Exception as exc:  # noqa: BLE001 - report every failure on the lesson itself
-        log.exception("pipeline failed for lesson %s", lesson_id)
-        pack.status = "failed"
-        pack.error = f"{type(exc).__name__}: {exc}"
-    finally:
-        pack.stats = compute_stats(pack)
-        usd, inr = estimate_cost(provider.model, usage, settings.usd_to_inr)
-        pack.usage = Usage(
-            calls=usage.calls,
-            input_tokens=usage.input_tokens,
-            output_tokens=usage.output_tokens,
-            cache_read_tokens=usage.cache_read_tokens,
-            estimated_usd=usd,
-            estimated_inr=inr,
-            seconds=round(time.time() - started, 1),
-        )
-        await store.save_lesson(pack)
-        await store.add_spend(calls=usage.calls, input_tokens=usage.input_tokens, output_tokens=usage.output_tokens, usd=usd, inr=inr)
-    return pack
+    """Runs a lesson to the end in this process."""
+    return await run_lesson(lesson_id, store, settings, provider, glossary, review_provider)

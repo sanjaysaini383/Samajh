@@ -8,7 +8,7 @@ from fastapi.testclient import TestClient
 
 from app.config import get_settings
 from app.main import create_app
-from app.storage import Store
+from tests.support import DB_URL, make_store, prepare_sync
 
 
 @pytest.fixture
@@ -19,7 +19,7 @@ def client(tmp_path):
     glossary_dir.mkdir()
     shutil.copy(settings.glossary_dir / "hi.csv", glossary_dir / "hi.csv")
     settings = replace(settings, glossary_dir=glossary_dir)  # approvals must never touch the real file
-    store = Store(tmp_path / "api.db")
+    store = prepare_sync(make_store(tmp_path / "api.db"))
     app = create_app(settings=settings, store=store)
     with TestClient(app) as c:
         yield c
@@ -223,7 +223,9 @@ def _settings(tmp_path, **overrides):
     glossary_dir = tmp_path / "glossary"
     glossary_dir.mkdir(exist_ok=True)
     shutil.copy(base.glossary_dir / "hi.csv", glossary_dir / "hi.csv")
-    return replace(base, provider="mock", db_path=tmp_path / "t.db", skip_review=False, glossary_dir=glossary_dir, **overrides)
+    if DB_URL:
+        prepare_sync(make_store(tmp_path))  # start from empty tables on the shared database
+    return replace(base, provider="mock", db_path=tmp_path / "t.db", database_url=DB_URL, skip_review=False, glossary_dir=glossary_dir, **overrides)
 
 
 def test_generation_needs_the_token_when_one_is_set(tmp_path):
@@ -239,6 +241,7 @@ def test_generation_needs_the_token_when_one_is_set(tmp_path):
         assert c.post("/api/lessons/sample-chem-hi/ask", json=ask, headers={"X-Samajh-Token": "s3cret"}).status_code == 200
 
 
+@pytest.mark.skipif(bool(DB_URL), reason="writes the SQLite file directly")
 def test_daily_budget_stops_generation_but_not_reading(tmp_path):
     import sqlite3
 
@@ -258,6 +261,69 @@ def test_daily_budget_stops_generation_but_not_reading(tmp_path):
         assert c.post("/api/lessons/sample-chem-hi/events", json={"participant": "P1", "events": [_event(1)]}).status_code == 201, "learning data still flows"
 
 
+def test_client_mode_writes_the_chapter_through_step_calls(tmp_path):
+    """A serverless host cannot keep working after it has answered, so the lesson page asks for the
+    work piece by piece. step_seconds=0 makes every call do exactly one unit."""
+    with TestClient(create_app(settings=_settings(tmp_path, generation="client", step_seconds=0, max_concurrency=2))) as c:
+        cfg = c.get("/api/config").json()
+        assert cfg["generation"] == "client" and cfg["storage"] in {"sqlite", "postgres"}
+        r = c.post("/api/lessons", json={"sample_id": "motion", "language": "hi"})
+        assert r.status_code == 202 and r.json()["status"] == "queued"
+        lesson_id = r.json()["id"]
+        time.sleep(0.3)
+        assert c.get(f"/api/lessons/{lesson_id}").json()["status"] == "queued", "nothing happens until a page asks"
+        seen = []
+        for _ in range(200):
+            s = c.post(f"/api/lessons/{lesson_id}/step").json()
+            assert s["busy"] is False and s["id"] == lesson_id
+            seen.append(s["stage"])
+            if s["status"] in {"ready", "failed"}:
+                break
+        assert s["status"] == "ready", s
+        assert len(seen) > 5 and seen[0] == "adapt" and "review" in seen and "items" in seen, seen
+        pack = c.get(f"/api/lessons/{lesson_id}").json()
+        assert pack["progress"] == ["segment", "adapt", "review", "items", "answerability"]
+        assert all(p["r1"] and p["r2"] for sec in pack["sections"] for p in sec["paragraphs"])
+        assert pack["items"] and pack["usage"]["calls"] == 4 * len(pack["sections"])
+        assert c.get("/api/config").json()["spent_today"]["calls"] == pack["usage"]["calls"], "every step's calls are counted once"
+        again = c.post(f"/api/lessons/{lesson_id}/step").json()
+        assert again["status"] == "ready" and again["progress"] == pack["progress"], "a finished lesson is left alone"
+        assert c.post("/api/lessons/nope/step").status_code == 404
+        # A retry queues it again; the next steps write it again from the top.
+        assert c.post(f"/api/lessons/{lesson_id}/retry").status_code == 202
+        assert c.get(f"/api/lessons/{lesson_id}").json()["status"] == "queued"
+        for _ in range(200):
+            if c.post(f"/api/lessons/{lesson_id}/step").json()["status"] == "ready":
+                break
+        rebuilt = c.get(f"/api/lessons/{lesson_id}").json()
+        assert rebuilt["status"] == "ready" and len(rebuilt["items"]) == len(pack["items"])
+
+
+def test_step_needs_the_token_when_one_is_set(tmp_path):
+    with TestClient(create_app(settings=_settings(tmp_path, generation="client", step_seconds=0, api_token="s3cret"))) as c:
+        r = c.post("/api/lessons", json={"sample_id": "motion", "language": "hi"}, headers={"X-Samajh-Token": "s3cret"})
+        lesson_id = r.json()["id"]
+        assert c.post(f"/api/lessons/{lesson_id}/step").status_code == 401, "a step spends money too"
+        assert c.post(f"/api/lessons/{lesson_id}/step", headers={"X-Samajh-Token": "s3cret"}).status_code == 200
+
+
+def test_approval_survives_without_the_approved_file(tmp_path):
+    """On a host whose disk is not kept (a redeploy on Vercel), the approved CSV is gone on the next
+    start; the approval is read back from the database."""
+    settings = _settings(tmp_path)
+    store = make_store(tmp_path / "t.db")
+    with TestClient(create_app(settings=settings, store=store)) as c:
+        lesson = next(l for l in c.get("/api/lessons").json() if l["is_sample"])["id"]
+        hi = next(t for t in c.get(f"/api/lessons/{lesson}").json()["glossary"] if not t["official"])["hi"]
+        assert c.post("/api/glossary/approve", json={"lang": "hi", "en": "subscript", "hi": hi, "reviewer": "T1"}).status_code == 201
+    approved_file = tmp_path / "glossary" / "hi.approved.csv"
+    assert approved_file.exists()
+    approved_file.unlink()
+    with TestClient(create_app(settings=settings, store=store)) as c:
+        g = c.get("/api/glossary?lang=hi").json()
+        assert any(t["en"] == "subscript" and t["hi"] == hi and t["status"] == "approved" for t in g["terms"])
+
+
 def test_pipeline_usage_is_added_to_the_day(tmp_path):
     with TestClient(create_app(settings=_settings(tmp_path))) as c:
         r = c.post("/api/lessons", json={"sample_id": "chemical_reactions", "language": "hi"})
@@ -274,6 +340,7 @@ def test_pipeline_usage_is_added_to_the_day(tmp_path):
         assert spent["inr"] == 0.0
 
 
+@pytest.mark.skipif(bool(DB_URL), reason="writes the SQLite file directly")
 def test_lesson_saved_by_an_older_version_is_hidden_not_fatal(tmp_path, caplog):
     import sqlite3
 

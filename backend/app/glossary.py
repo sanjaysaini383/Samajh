@@ -7,6 +7,7 @@ is not also counted as "displacement reaction".
 from __future__ import annotations
 
 import csv
+import logging
 import re
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -16,6 +17,7 @@ from .config import GLOSSARY_DIR
 STATUSES = {"curated", "verified", "unofficial", "approved"}
 COLUMNS = ["en", "hi", "source", "status", "notes"]
 _DEVANAGARI = re.compile(r"[\u0900-\u097F]")
+log = logging.getLogger(__name__)
 
 
 @dataclass(frozen=True)
@@ -134,15 +136,37 @@ class Glossary:
             raise ValueError(f"{en_n!r} is already in the glossary as {existing.hi!r} ({existing.status}); edit the file to change it")
         term = Term(en=en_n, hi=hi, source=source, status="approved", notes=notes)
         if self.approved_path:
-            new_file = not self.approved_path.exists()
-            with open(self.approved_path, "a", encoding="utf-8", newline="") as fh:
-                writer = csv.DictWriter(fh, fieldnames=COLUMNS)
-                if new_file:
-                    writer.writeheader()
-                writer.writerow({"en": term.en, "hi": term.hi, "source": term.source, "status": term.status, "notes": term.notes})
-        self.terms = [t for t in self.terms if normalise(t.en) != en_n] + [term]
-        self.__post_init__()
+            try:
+                new_file = not self.approved_path.exists()
+                with open(self.approved_path, "a", encoding="utf-8", newline="") as fh:
+                    writer = csv.DictWriter(fh, fieldnames=COLUMNS)
+                    if new_file:
+                        writer.writeheader()
+                    writer.writerow({"en": term.en, "hi": term.hi, "source": term.source, "status": term.status, "notes": term.notes})
+            except OSError as exc:  # a read-only disk (a serverless host): the store keeps the approval instead
+                log.warning("could not append to %s (%s); the approval is kept in the database only", self.approved_path, exc)
+        self._replace(term)
         return term
+
+    def _replace(self, term: Term) -> None:
+        self.terms = [t for t in self.terms if normalise(t.en) != normalise(term.en)] + [term]
+        self.__post_init__()
+
+    def restore(self, rows: list[dict]) -> int:
+        """Approved pairs kept in the database, which outlive a redeploy where the approved file does
+        not. A pair that conflicts with an official term is skipped: the curated file wins."""
+        n = 0
+        for row in rows:
+            en_n = normalise(row.get("en") or "")
+            hi = (row.get("hi") or "").strip()
+            if not en_n or not hi:
+                continue
+            existing = self._by_en.get(en_n)
+            if existing and existing.official:
+                continue
+            self._replace(Term(en=en_n, hi=hi, source=(row.get("source") or "").strip(), status="approved", notes=(row.get("notes") or "").strip()))
+            n += 1
+        return n
 
     @classmethod
     def load(cls, path: Path | None = None, language: str = "hi") -> "Glossary":

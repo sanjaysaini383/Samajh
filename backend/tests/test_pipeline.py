@@ -8,9 +8,10 @@ from app.config import GLOSSARY_DIR, SAMPLE_DIR, get_settings
 from app.glossary import Glossary
 from app.llm.base import UsageCounter
 from app.llm.mock_provider import MockProvider
-from app.pipeline.runner import build_sections, estimate_cost, masked_source, merge_terms, run_pipeline
+from app.pipeline.runner import STAGES, LessonBusy, build_sections, estimate_cost, masked_source, merge_terms, run_lesson, run_pipeline
 from app.schemas import AnswerabilityOutput, LessonPack, Paragraph, Section, TermUse
-from app.storage import Store, now_iso
+from app.storage import now_iso
+from tests.support import make_store, prepare, prepare_sync
 
 SAMPLE = Path(__file__).resolve().parent.parent / "sample_data" / "chemical_reactions.en.txt"
 DEVANAGARI = tuple(chr(c) for c in range(0x0900, 0x0980))
@@ -23,9 +24,7 @@ def settings():
 
 @pytest.fixture
 def store(tmp_path):
-    s = Store(tmp_path / "test.db")
-    asyncio.run(s.init())
-    return s
+    return prepare_sync(make_store(tmp_path / "test.db"))
 
 
 @pytest.fixture(scope="module")
@@ -113,6 +112,45 @@ def test_pipeline_marks_failure(store, settings, glossary):
     assert "No readable text" in (result.error or "")
 
 
+@pytest.mark.asyncio
+async def test_a_run_can_stop_after_any_unit_and_be_continued_by_another_process(tmp_path, glossary):
+    """budget_seconds=0 does one unit per call. A new provider per call stands in for a new process."""
+    settings = replace(get_settings(), max_concurrency=2)
+    store = await prepare(make_store(tmp_path / "step.db"))
+    await store.save_lesson(_pack(SAMPLE.read_text(encoding="utf-8")))
+    stages = []
+    for _ in range(200):
+        result = await run_lesson("t1", store, settings, provider=MockProvider(), glossary=glossary, budget_seconds=0, lease_owner=f"call-{len(stages)}")
+        stages.append(result.stage)
+        if result.status in {"ready", "failed"}:
+            break
+    assert result.status == "ready", result.error
+    sections = len(result.sections)
+    assert len(stages) >= 1 + 4 * ((sections + 1) // 2) + 4, "segment, then at least one batch of two sections per stage, then each stage's close"
+    assert result.progress == STAGES and set(result.stage_seconds) == set(STAGES)
+    assert result.usage.calls == 4 * sections and result.usage.seconds > 0
+    assert all(s.status == "ready" and s.done == ["review", "items", "answerability"] for s in result.sections)
+    assert [it.id for it in result.items] == [f"I{i}" for i in range(1, len(result.items) + 1)]
+    assert len(result.items) == 2 * sections
+    saved = await store.get_lesson("t1")
+    assert saved.status == "ready" and saved.usage.calls == result.usage.calls
+    assert (await store.spend_today())["calls"] == result.usage.calls, "each unit's calls are added once"
+    assert await store.acquire_lease("t1", "later", 1) is True, "the last call released its lease"
+
+
+@pytest.mark.asyncio
+async def test_a_lesson_another_process_is_writing_is_left_alone(tmp_path, glossary):
+    store = await prepare(make_store(tmp_path / "busy.db"))
+    await store.save_lesson(_pack(SAMPLE.read_text(encoding="utf-8")))
+    assert await store.acquire_lease("t1", "other-process", 60)
+    with pytest.raises(LessonBusy):
+        await run_lesson("t1", store, get_settings(), provider=MockProvider(), glossary=glossary, budget_seconds=0, lease_owner="me")
+    assert (await store.get_lesson("t1")).status == "queued", "nothing was written"
+    await store.release_lease("t1", "other-process")
+    result = await run_lesson("t1", store, get_settings(), provider=MockProvider(), glossary=glossary, lease_owner="me")
+    assert result.status == "ready"
+
+
 def test_merge_terms_prefers_official_and_dedupes():
     a = Paragraph(id="P1", section_id="S1", index=0, source="x", terms=[TermUse(en="Oxidation", hi="ऑक्सीकरण", official=False)])
     b = Paragraph(id="P2", section_id="S1", index=1, source="y", terms=[TermUse(en="oxidation", hi="उपचयन", official=True), TermUse(en="catalyst", hi="उत्प्रेरक")])
@@ -145,8 +183,7 @@ class WrongKeyAnswerer(MockProvider):
 @pytest.mark.asyncio
 async def test_item_a_second_reader_answers_differently_is_flagged(tmp_path):
     settings = replace(get_settings(), db_path=tmp_path / "flag.db", max_concurrency=1)
-    store = Store(settings.db_path)
-    await store.init()
+    store = await prepare(make_store(settings.db_path))
     pack = LessonPack(id="t3", title="Motion", language="hi", created_at="2026-01-01T00:00:00Z", source_text=(SAMPLE_DIR / "motion.en.txt").read_text(encoding="utf-8"))
     await store.save_lesson(pack)
     provider = WrongKeyAnswerer()
@@ -180,8 +217,7 @@ class CountsInFlight(MockProvider):
 @pytest.mark.asyncio
 async def test_every_stage_respects_max_concurrency(tmp_path):
     settings = replace(get_settings(), db_path=tmp_path / "c.db", max_concurrency=1)
-    store = Store(settings.db_path)
-    await store.init()
+    store = await prepare(make_store(settings.db_path))
     pack = LessonPack(id="t4", title="Motion", language="hi", created_at="2026-01-01T00:00:00Z", source_text=(SAMPLE_DIR / "motion.en.txt").read_text(encoding="utf-8"))
     await store.save_lesson(pack)
     provider = CountsInFlight()
