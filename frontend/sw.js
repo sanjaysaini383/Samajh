@@ -1,7 +1,7 @@
 /* Samajh service worker: the app shell is cached for offline use; Lesson Packs, learner state and
    unsent events live in IndexedDB; API calls always go to the network. Bump CACHE_NAME when shell
    files change. */
-const CACHE_NAME = 'samajh-shell-v8';
+const CACHE_NAME = 'samajh-shell-v9';
 const SHELL = [
   '/', '/index.html', '/manifest.webmanifest',
   '/css/styles.css', '/fonts/fonts.css',

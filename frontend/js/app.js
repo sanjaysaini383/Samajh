@@ -23,6 +23,7 @@ const toastEl = document.getElementById('toast');
 
 let config = null;
 let pollTimer = null;
+let stepTimer = null;
 let toastTimer = null;
 let demoTimer = null;
 
@@ -299,7 +300,7 @@ const STAGES = ['segment', 'adapt', 'review', 'items', 'answerability'];
 function progressBlock(pack) {
   const done = new Set(pack.progress || []);
   return el('div', { class: 'panel progress' },
-    el('div', { class: 'row' }, el('span', { class: `status status-${pack.status}` }, t(`status_${pack.status}`)), el('span', { class: 'muted small' }, t('processing_note'))),
+    el('div', { class: 'row' }, el('span', { class: `status status-${pack.status}` }, t(`status_${pack.status}`)), el('span', { class: 'muted small' }, t(config && config.generation === 'client' ? 'processing_note_client' : 'processing_note'))),
     el('ol', { class: 'stepper' }, STAGES.map((s) => {
       const state = done.has(s) ? 'done' : pack.stage === s ? 'active' : '';
       return el('li', { class: state }, el('span', { class: 'step-mark' }, state === 'done' ? icon('check', 12) : null), t(`stage_${s}`));
@@ -318,7 +319,23 @@ async function loadPack(id) {
   }
 }
 
-function stopPolling() { clearTimeout(pollTimer); pollTimer = null; clearInterval(demoTimer); demoTimer = null; stopSpeech(); }
+function stopPolling() { clearTimeout(pollTimer); pollTimer = null; clearTimeout(stepTimer); stepTimer = null; clearInterval(demoTimer); demoTimer = null; stopSpeech(); }
+
+/* On a serverless host the server cannot keep working after it has answered, so the open lesson
+   page asks it for the next piece of the chapter, over and over, until the pack is ready. Each
+   call returns after a few sections; the poll below redraws what has arrived meanwhile. */
+function driveGeneration(id) {
+  const tick = async () => {
+    let r;
+    try { r = await api.step(id); } catch (err) {
+      if (err.status === 401 || err.status === 429) { toast(err.message, true); return; }
+      stepTimer = setTimeout(tick, 5000);
+      return;
+    }
+    if (r.status === 'queued' || r.status === 'processing') stepTimer = setTimeout(tick, r.busy ? 4000 : 100);
+  };
+  stepTimer = setTimeout(tick, 0);
+}
 
 async function renderLesson(id, tabId = 'read', params = {}) {
   stopPolling();
@@ -378,6 +395,7 @@ async function renderLesson(id, tabId = 'read', params = {}) {
   }
 
   if (progress) {
+    if (config && config.generation === 'client') driveGeneration(id);
     const poll = async () => {
       let fresh;
       try { fresh = await api.lesson(id); } catch (_) { pollTimer = setTimeout(poll, 4000); return; }

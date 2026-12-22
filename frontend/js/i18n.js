@@ -92,6 +92,7 @@ export const STRINGS = {
     flagged_items_help: 'A second model could not answer these from their paragraphs, or picked a different key. They are not asked until a teacher fixes or clears them.',
     stage_done: 'Done',
     processing_note: 'Sections appear below as soon as they are ready.',
+    processing_note_client: 'Keep this page open: the chapter is written while it is open. Sections appear below as they are ready.',
 
     tab_read: 'Read',
     tab_glossary: 'Terms',
@@ -357,6 +358,7 @@ export const STRINGS = {
     flagged_items_help: 'दूसरा मॉडल इन्हें उनके अनुच्छेदों से हल नहीं कर सका, या दूसरा उत्तर चुना। शिक्षक के सुधारने तक ये पूछे नहीं जाते।',
     stage_done: 'पूरा हुआ',
     processing_note: 'जैसे-जैसे हिस्से तैयार होंगे, नीचे दिखेंगे।',
+    processing_note_client: 'यह पेज खुला रखें: अध्याय तभी बनता है जब यह खुला हो। जैसे-जैसे हिस्से तैयार होंगे, नीचे दिखेंगे।',
 
     tab_read: 'पढ़ो',
     tab_glossary: 'शब्द',

@@ -48,6 +48,7 @@ export const api = {
   createLesson: (payload) => request('/api/lessons', json('POST', payload)),
   deleteLesson: (id) => request(`/api/lessons/${encodeURIComponent(id)}`, { method: 'DELETE' }),
   retry: (id) => request(`/api/lessons/${encodeURIComponent(id)}/retry`, { method: 'POST' }),
+  step: (id) => request(`/api/lessons/${encodeURIComponent(id)}/step`, { method: 'POST' }),
   submitEvents: (id, payload) => request(`/api/lessons/${encodeURIComponent(id)}/events`, json('POST', payload)),
   report: (id) => request(`/api/lessons/${encodeURIComponent(id)}/report`),
   reviews: (id) => request(`/api/lessons/${encodeURIComponent(id)}/reviews`),
