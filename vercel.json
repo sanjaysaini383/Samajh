@@ -3,7 +3,7 @@
   "functions": {
     "main.py": {
       "maxDuration": 300,
-      "excludeFiles": "{submissions/**,docs/**,results/**,scripts/**,backend/tests/**,frontend/tests/**,backend/.venv/**,backend/data/**,node_modules/**}"
+      "excludeFiles": "{docs/**,results/**,scripts/**,backend/tests/**,frontend/tests/**,backend/.venv/**,backend/data/**,node_modules/**}"
     }
   }
 }

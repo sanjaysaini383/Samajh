@@ -1,5 +1,4 @@
 # Not needed by the running app; keeps the upload and the function bundle small.
-submissions/
 docs/
 results/
 scripts/

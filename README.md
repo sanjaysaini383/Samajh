@@ -121,7 +121,7 @@ backend/.venv/Scripts/python scripts/eval_fidelity.py --lesson <id> --reference 
 backend/.venv/Scripts/python scripts/eval_pipeline.py --api http://localhost:8000 --samples chemical_reactions motion
 ```
 
-`results/` holds the evaluation files. No run against a real model is recorded there yet.
+`eval_pipeline.py` writes its files to `results/`, created on the first run. No run against a real model is recorded yet.
 
 ## Project layout
 
@@ -142,9 +142,7 @@ backend/tests/           pytest, fully offline with the mock provider
 frontend/                PWA: js/ (app, session, reader, check, learner, placement, progress, pilot, pack, ask, teacher, events, store, api, i18n, speech, icons), css/, fonts/ (self-hosted, OFL), sw.js
 frontend/tests/          node --test: learner loop, retests, pack files, speech runs, span highlighting
 scripts/                 build_sample_pack.py, pilot_report.py, eval_fidelity.py, eval_pipeline.py, gemini_models.py, fetch_fonts.py, screenshot.mjs, record_demo.mjs
-results/                 pipeline evaluation files written by eval_pipeline.py (none from a real model yet)
 docs/                    architecture, evaluation plan, responsible AI, screenshots
-submissions/             Round 1 text and PDF, Round 2 blueprint and kit, demo-video/ (the film project)
 main.py, requirements.txt, vercel.json, .vercelignore   the Vercel entrypoint and its function settings (see Deploy)
 ```
 

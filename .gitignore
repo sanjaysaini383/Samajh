@@ -20,16 +20,3 @@ node_modules/
 Thumbs.db
 .vscode/
 .idea/
-
-# Build artefacts for the submission (keep sources, not exports)
-submissions/*.pptx
-submissions/*.mp4
-
-# Demo film: keep the sources, not the renders, media cache or tool scratch
-submissions/demo-video/renders/
-submissions/demo-video/.media/
-submissions/demo-video/.hyperframes/
-submissions/demo-video/voice/*.mp3
-submissions/demo-video/voice/*.wav
-submissions/demo-video/voice/concat.txt
-submissions/demo-video/assets/audio/*.wav
