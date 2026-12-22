@@ -1,0 +1,10 @@
+# Not needed by the running app; keeps the upload and the function bundle small.
+submissions/
+docs/
+results/
+scripts/
+backend/tests/
+backend/data/
+backend/.venv/
+frontend/tests/
+node_modules/

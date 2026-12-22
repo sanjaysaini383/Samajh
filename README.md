@@ -134,7 +134,7 @@ backend/app/
   glossary.py      the term file: load, match, prompt lines
   llm/             provider interface, Anthropic provider, Gemini provider, deterministic mock
   pipeline/        extract, segment, mask, checks, items, runner
-  storage.py       SQLite: lessons as JSON, events, reviews and daily spend as rows
+  storage.py       lessons as JSON, events, reviews, approvals and daily spend as rows; SQLite, or Postgres with a DATABASE_URL
   tutor.py         chapter-grounded context at a rung, streaming
 backend/glossary/        hi.csv (140 terms with sources), hi.approved.csv once a teacher approves a term, README
 backend/sample_data/     two original sample chapters, the hand-authored reference pack
@@ -145,6 +145,7 @@ scripts/                 build_sample_pack.py, pilot_report.py, eval_fidelity.py
 results/                 pipeline evaluation files written by eval_pipeline.py (none from a real model yet)
 docs/                    architecture, evaluation plan, responsible AI, screenshots
 submissions/             Round 1 text and PDF, Round 2 blueprint and kit, demo-video/ (the film project)
+main.py, requirements.txt, vercel.json, .vercelignore   the Vercel entrypoint and its function settings (see Deploy)
 ```
 
 ## API
@@ -156,13 +157,14 @@ submissions/             Round 1 text and PDF, Round 2 blueprint and kit, demo-v
 | POST | `/api/lessons/upload` | multipart PDF/TXT/MD/image; the bytes are not stored |
 | GET | `/api/lessons`, `/api/lessons/{id}` | list; full Lesson Pack (poll while `processing`) |
 | POST / DELETE | `/api/lessons/{id}/retry`, `/api/lessons/{id}` | re-run; remove with its events and reviews |
+| POST | `/api/lessons/{id}/step` | serverless hosts: do the next pieces of work for a queued or processing lesson and report the stage; the lesson page calls it in a loop |
 | POST | `/api/lessons/{id}/ask` | tutor, Server-Sent Events `{delta}` then `{done, usage}` |
 | POST | `/api/lessons/{id}/events` | batch of learner events; idempotent by event id |
 | GET | `/api/lessons/{id}/report`, `/api/report`, `/api/report.csv` | accuracy per language, diagnoses, rungs, arms; CSV export |
 | POST / GET | `/api/lessons/{id}/reviews` | teacher verdicts per paragraph and rung; with `apply: true` the correction replaces the rung and is checked |
-| POST | `/api/glossary/approve` | approve a proposed term into `hi.approved.csv`; the lesson's matching terms become official |
+| POST | `/api/glossary/approve` | approve a proposed term into `hi.approved.csv` and the database; the lesson's matching terms become official |
 
-With `SAMAJH_API_TOKEN` set, the four endpoints that spend money (`POST /api/lessons`, `/upload`, `/retry`, `/ask`) need the `X-Samajh-Token` header; reading, events and reviews never do. The web app sends the token saved under Settings on the home page.
+With `SAMAJH_API_TOKEN` set, the five endpoints that spend money (`POST /api/lessons`, `/upload`, `/retry`, `/step`, `/ask`) need the `X-Samajh-Token` header; reading, events and reviews never do. The web app sends the token saved under Settings on the home page.
 
 ## Configuration
 
@@ -178,17 +180,40 @@ With `SAMAJH_API_TOKEN` set, the four endpoints that spend money (`POST /api/les
 | `SAMAJH_MAX_SECTIONS` | `12` | section budget per chapter |
 | `SAMAJH_SKIP_REVIEW` | `false` | skip the second-model pass |
 | `SAMAJH_USD_TO_INR` | `85` | for the cost estimate shown per lesson |
-| `SAMAJH_DB_PATH` | `data/samajh.db` | SQLite file |
+| `SAMAJH_DB_PATH` | `data/samajh.db` | SQLite file (`/tmp/samajh.db` on Vercel) |
+| `SAMAJH_DATABASE_URL` | empty | a `postgres://` URL switches the store to Postgres; `DATABASE_URL` and `POSTGRES_URL` are read too. Needed on a host whose disk is not kept |
+| `SAMAJH_GENERATION_MODE` | `server`; `client` on Vercel | `server`: a chapter is written in a background task. `client`: the open lesson page asks for one piece of work at a time (`/step`) |
+| `SAMAJH_STEP_SECONDS` | `150` | client mode: how long one `/step` call keeps working before it answers; keep it under the host's function timeout |
+| `SAMAJH_MAX_UPLOAD_MB` | `10`; `4` on Vercel | largest upload accepted |
 | `SAMAJH_GLOSSARY_DIR` | `backend/glossary` | folder with `hi.csv`; teacher approvals are appended to `hi.approved.csv` there |
 | `SAMAJH_API_TOKEN` | empty | when set, generation endpoints need this value in `X-Samajh-Token` |
 | `SAMAJH_DAILY_BUDGET_INR` | `0` | when set, generation stops with 429 for the rest of the UTC day once the estimated spend reaches it |
 
 The app shows an estimated cost per chapter computed from token usage and list prices, and the day's total under Settings. We have not measured a real run yet. A chapter is generated once and served to every learner from the stored pack, so the per-learner cost is the serving cost.
 
+## Deploy
+
+The app is one FastAPI process that serves the PWA and the API, so any host that keeps a Python process running works: Render, Railway, Fly.io, a school laptop. The store is a SQLite file under `backend/data/` there. From the repository root:
+
+```bash
+pip install -r backend/requirements.txt
+cd backend && uvicorn app.main:app --host 0.0.0.0 --port $PORT
+```
+
+**Vercel** runs the app as a function that cannot keep working after it has answered, on a disk that is not kept. Two things change there, both automatic because Vercel sets `VERCEL=1`: the lesson page drives generation one piece at a time (`client` mode, `POST /api/lessons/{id}/step`, each call bounded by `SAMAJH_STEP_SECONDS`), and the store should be Postgres.
+
+1. Import the GitHub repository in Vercel. The root `main.py`, `requirements.txt` and `vercel.json` are picked up; there is no build command. `vercel.json` sets the function's `maxDuration` to 300 s, the most the Hobby plan allows.
+2. Storage tab: create a Neon Postgres database from the marketplace (its free tier is enough). It adds `DATABASE_URL` to the project.
+3. Settings, Environment Variables: `GEMINI_API_KEY`; `SAMAJH_API_TOKEN`, a long random string that you also enter under Settings in the app so only you can spend the key; `SAMAJH_DAILY_BUDGET_INR` as a cap.
+4. Deploy and open `/api/health`: it should report `"storage": "postgres"` and `"generation": "client"`.
+
+What is different on Vercel: uploads are limited to 4 MB (the platform accepts request bodies up to 4.5 MB); a chapter is written only while its page is open in some browser, and the page says so; a teacher's approvals are kept in the database because the approved CSV cannot be written. Without a `DATABASE_URL` the function falls back to a SQLite file in `/tmp`, which shows the reference chapter but keeps nothing else between requests.
+
 ## Tests
 
 ```bash
-cd backend && .venv/Scripts/python -m pytest -q        # backend: pipeline, checks, items, mask, glossary, API; no network
+cd backend && .venv/Scripts/python -m pytest -q        # backend: pipeline, checks, items, mask, glossary, API, store; no network
+SAMAJH_TEST_DATABASE_URL=postgresql://user:pw@host/db .venv/Scripts/python -m pytest -q   # the same suite on an empty Postgres database
 npm test                                                # UI logic: learner loop, retests, pack files, speech runs, span highlighting
 node scripts/screenshot.mjs http://localhost:8000/ shot.png   # headless Chrome smoke test, prints console errors
 ```
